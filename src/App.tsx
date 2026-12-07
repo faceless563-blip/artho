@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { AnalyticsView } from "./components/AnalyticsView";
 import { DashboardView } from "./components/DashboardView";
 import {
@@ -345,7 +346,13 @@ export default function App() {
       onOpenLedgerStatus={() => setShowLedgerStatus(true)}
       onOpenProfileEdit={() => setShowProfileModal(true)}
     >
-      <div className="relative z-10">
+      <motion.div
+        key={activeView}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+        className="relative z-10"
+      >
         {activeView === "dashboard" && (
           <DashboardView
             profileName={ledger.profileName}
@@ -416,7 +423,7 @@ export default function App() {
             onExportCsv={handleExportCsv}
           />
         )}
-      </div>
+      </motion.div>
 
       {/* Modals */}
       {showOnboarding && (

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "motion/react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -18,6 +19,7 @@ import {
   formatMonthYearLabel,
 } from "../utils/finance";
 import { formatPoisha, formatPoishaCompact } from "../utils/money";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { CategoryIcon } from "./CategoryIcon";
 
 /* -------------------------------------------------------------------------- */
@@ -80,9 +82,11 @@ export const AvailableBalanceHeroCard: React.FC<
   accountName,
 }) => {
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -3, scale: 1.005 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Available Balance"
-      className="artho-hero relative rounded-xl p-5 text-white overflow-hidden flex flex-col justify-between min-h-[164px]"
+      className="artho-hero relative rounded-xl p-5 text-white overflow-hidden flex flex-col justify-between min-h-[164px] transition-colors duration-200 hover:border-indigo-400/50 hover:shadow-xl"
     >
       {/* Subtle hairline sparkline */}
       <svg
@@ -105,12 +109,11 @@ export const AvailableBalanceHeroCard: React.FC<
           <p className="type-eyebrow text-[#9DA4C2]">
             Available Balance · {accountName}
           </p>
-          <p
+          <AnimatedNumber
             data-testid="available-balance-value"
-            className="mt-2.5 type-balance-hero text-white"
-          >
-            {formatPoisha(availableBalancePoisha)}
-          </p>
+            valuePoisha={availableBalancePoisha}
+            className="mt-2.5 type-balance-hero text-white block font-mono-tabular"
+          />
         </div>
 
         <div
@@ -148,7 +151,7 @@ export const AvailableBalanceHeroCard: React.FC<
           </span>
         </p>
       </div>
-    </section>
+    </motion.section>
   );
 };
 
@@ -176,9 +179,11 @@ export const IncomeSummaryCard: React.FC<SummaryCardProps> = ({
       : fallbackText;
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -3, scale: 1.005 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label={label}
-      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0"
+      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-200 hover:border-emerald-500/40 hover:shadow-lg hover:ring-2 hover:ring-emerald-500/10"
     >
       <div className="min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -198,12 +203,11 @@ export const IncomeSummaryCard: React.FC<SummaryCardProps> = ({
           </div>
         </div>
 
-        <p
+        <AnimatedNumber
           data-testid={testId}
-          className="mt-2 type-kpi-value text-[var(--text-primary)] break-words"
-        >
-          {formatPoisha(amountPoisha)}
-        </p>
+          valuePoisha={amountPoisha}
+          className="mt-2 type-kpi-value text-[var(--text-primary)] block font-mono-tabular break-words"
+        />
       </div>
 
       <div className="mt-4 pt-3 border-t border-[var(--divider-subtle)]">
@@ -219,7 +223,7 @@ export const IncomeSummaryCard: React.FC<SummaryCardProps> = ({
           {captionText}
         </p>
       </div>
-    </section>
+    </motion.section>
   );
 };
 
@@ -236,9 +240,11 @@ export const ExpenseSummaryCard: React.FC<SummaryCardProps> = ({
       : fallbackText;
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -3, scale: 1.005 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label={label}
-      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0"
+      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-200 hover:border-rose-500/40 hover:shadow-lg hover:ring-2 hover:ring-rose-500/10"
     >
       <div className="min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -258,12 +264,11 @@ export const ExpenseSummaryCard: React.FC<SummaryCardProps> = ({
           </div>
         </div>
 
-        <p
+        <AnimatedNumber
           data-testid={testId}
-          className="mt-2 type-kpi-value text-[var(--text-primary)] break-words"
-        >
-          {formatPoisha(amountPoisha)}
-        </p>
+          valuePoisha={amountPoisha}
+          className="mt-2 type-kpi-value text-[var(--text-primary)] block font-mono-tabular break-words"
+        />
       </div>
 
       <div className="mt-4 pt-3 border-t border-[var(--divider-subtle)]">
@@ -279,7 +284,7 @@ export const ExpenseSummaryCard: React.FC<SummaryCardProps> = ({
           {captionText}
         </p>
       </div>
-    </section>
+    </motion.section>
   );
 };
 
