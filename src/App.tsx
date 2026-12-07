@@ -338,6 +338,7 @@ export default function App() {
       profileName={ledger.profileName}
       darkModeEnabled={ledger.darkModeEnabled}
       onToggleDarkMode={handleToggleDarkMode}
+      activeLogoUrl={ledger.activeLogoUrl}
       topSearchQuery={searchQuery}
       onTopSearchChange={setSearchQuery}
       onTopSearchSubmit={() => setActiveView("transactions")}
@@ -417,6 +418,10 @@ export default function App() {
             onSaveProfileName={handleSaveProfileName}
             darkModeEnabled={ledger.darkModeEnabled}
             onToggleDarkMode={handleToggleDarkMode}
+            activeLogoUrl={ledger.activeLogoUrl}
+            onSelectLogo={(url) =>
+              setLedger((prev) => ({ ...prev, activeLogoUrl: url }))
+            }
             startingBalancePoisha={startingBalancePoisha}
             onSaveStartingBalance={handleSaveStartingBalance}
             transactionCount={ledger.transactions.length}
@@ -430,6 +435,7 @@ export default function App() {
         <OnboardingDialog
           onComplete={handleCompleteOnboarding}
           onSkip={handleSkipOnboarding}
+          logoUrl={ledger.activeLogoUrl}
         />
       )}
 

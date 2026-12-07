@@ -45,6 +45,7 @@ export interface LedgerStorageSchema {
   activeAccountId: string;
   profileName: string;
   darkModeEnabled: boolean;
+  activeLogoUrl?: string;
   accounts: AccountRecord[];
   transactions: TransactionRecord[];
   customExpenseCategories: string[];

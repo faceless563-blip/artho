@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { formatPoisha } from "../utils/money";
 
 interface AnimatedNumberProps {

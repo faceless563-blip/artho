@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -37,7 +37,7 @@ export const MonthStepperPill: React.FC<MonthStepperPillProps> = ({
   onNext,
 }) => {
   return (
-    <div className="artho-card inline-flex items-center rounded-lg p-0.5">
+    <div className="artho-card inline-flex items-center rounded-lg p-0.5 shadow-xs">
       <button
         type="button"
         onClick={onPrev}
@@ -83,10 +83,11 @@ export const AvailableBalanceHeroCard: React.FC<
 }) => {
   return (
     <motion.section
-      whileHover={{ y: -3, scale: 1.005 }}
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Available Balance"
-      className="artho-hero relative rounded-xl p-5 text-white overflow-hidden flex flex-col justify-between min-h-[164px] transition-colors duration-200 hover:border-indigo-400/50 hover:shadow-xl"
+      className="artho-hero relative rounded-xl p-5 text-white overflow-hidden flex flex-col justify-between min-h-[164px] transition-all duration-300 hover:shadow-[0_0_30px_rgba(99,102,241,0.25)]"
     >
       {/* Subtle hairline sparkline */}
       <svg
@@ -180,10 +181,11 @@ export const IncomeSummaryCard: React.FC<SummaryCardProps> = ({
 
   return (
     <motion.section
-      whileHover={{ y: -3, scale: 1.005 }}
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label={label}
-      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-200 hover:border-emerald-500/40 hover:shadow-lg hover:ring-2 hover:ring-emerald-500/10"
+      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-300 hover:shadow-[0_0_25px_rgba(52,211,153,0.18)]"
     >
       <div className="min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -241,10 +243,11 @@ export const ExpenseSummaryCard: React.FC<SummaryCardProps> = ({
 
   return (
     <motion.section
-      whileHover={{ y: -3, scale: 1.005 }}
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label={label}
-      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-200 hover:border-rose-500/40 hover:shadow-lg hover:ring-2 hover:ring-rose-500/10"
+      className="artho-card rounded-xl p-3.5 tablet:p-5 flex flex-col justify-between min-h-[140px] tablet:min-h-[164px] min-w-0 transition-all duration-300 hover:shadow-[0_0_25px_rgba(251,113,133,0.18)]"
     >
       <div className="min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -311,9 +314,12 @@ export const SpendingDonutOverview: React.FC<SpendingDonutOverviewProps> = ({
   let cumulativeOffset = 0;
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Spending Overview"
-      className="artho-card @container rounded-xl p-5 flex flex-col justify-between"
+      className="artho-card @container rounded-xl p-5 flex flex-col justify-between transition-all duration-300 hover:shadow-[0_0_25px_rgba(99,102,241,0.18)]"
     >
       <div className="flex items-baseline justify-between gap-2 mb-4">
         <h2 className="type-section-heading text-[var(--text-primary)]">
@@ -409,7 +415,7 @@ export const SpendingDonutOverview: React.FC<SpendingDonutOverviewProps> = ({
           )}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 };
 
@@ -435,9 +441,12 @@ export const IncomeVsExpenseChart: React.FC<IncomeVsExpenseChartProps> = ({
   const halfPoisha = Math.trunc(scaleMax / 2);
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Monthly Trend"
-      className="artho-card rounded-xl p-5 flex flex-col justify-between"
+      className="artho-card rounded-xl p-5 flex flex-col justify-between transition-all duration-300 hover:shadow-[0_0_25px_rgba(99,102,241,0.18)]"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
         <div className="flex items-baseline gap-2.5">
@@ -546,7 +555,7 @@ export const IncomeVsExpenseChart: React.FC<IncomeVsExpenseChartProps> = ({
               onClick={() => onSelectMonth(point.yearMonth)}
               className={`py-1 px-1 rounded-md text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? "bg-[var(--accent)] text-white"
+                  ? "bg-[var(--accent)] text-white shadow-xs"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
               }`}
             >
@@ -555,7 +564,7 @@ export const IncomeVsExpenseChart: React.FC<IncomeVsExpenseChartProps> = ({
           );
         })}
       </div>
-    </section>
+    </motion.section>
   );
 };
 
@@ -576,10 +585,12 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
   if (variant === "mobile-row") {
     return (
       <div className="grid grid-cols-2 gap-3">
-        <button
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={onAddIncome}
-          className="artho-card rounded-xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer active:scale-[0.98] transition-transform"
+          className="artho-card rounded-xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer transition-all hover:shadow-[0_0_20px_rgba(52,211,153,0.18)]"
         >
           <span
             className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border"
@@ -594,12 +605,14 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
           <span className="text-xs font-semibold text-[var(--text-primary)] whitespace-nowrap">
             Add Income
           </span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
           type="button"
           onClick={onAddExpense}
-          className="artho-card rounded-xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer active:scale-[0.98] transition-transform"
+          className="artho-card rounded-xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer transition-all hover:shadow-[0_0_20px_rgba(251,113,133,0.18)]"
         >
           <span
             className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border"
@@ -614,15 +627,18 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
           <span className="text-xs font-semibold text-[var(--text-primary)] whitespace-nowrap">
             Add Expense
           </span>
-        </button>
+        </motion.button>
       </div>
     );
   }
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Quick Actions"
-      className="artho-card rounded-xl overflow-hidden"
+      className="artho-card rounded-xl overflow-hidden transition-all duration-300 hover:shadow-[0_0_25px_rgba(99,102,241,0.18)]"
     >
       <div className="px-5 pt-4 pb-2">
         <h2 className="type-section-heading text-[var(--text-primary)]">
@@ -677,7 +693,7 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
           <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
         </button>
       </div>
-    </section>
+    </motion.section>
   );
 };
 
@@ -685,9 +701,12 @@ export const GoalsComingSoonCard: React.FC = () => {
   const [imgError, setImgError] = useState(false);
 
   return (
-    <section
+    <motion.section
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
       aria-label="Savings Goals Stage 2 Preview"
-      className="artho-card rounded-xl p-4 tablet:p-5 flex items-center gap-4"
+      className="artho-card rounded-xl p-4 tablet:p-5 flex items-center gap-4 transition-all duration-300 hover:shadow-[0_0_25px_rgba(99,102,241,0.18)]"
     >
       <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-subtle)] flex items-center justify-center">
         {!imgError ? (
@@ -714,7 +733,7 @@ export const GoalsComingSoonCard: React.FC = () => {
           Dedicated target jars for emergency funds and planned purchases.
         </p>
       </div>
-    </section>
+    </motion.section>
   );
 };
 

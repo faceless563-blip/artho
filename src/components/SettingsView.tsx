@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Check, Download, Moon, Sun, Wallet } from "lucide-react";
+import { Check, Download, Image as ImageIcon, Moon, Sun, Wallet } from "lucide-react";
+import {
+  ARTHO_LOGO_BANKNOTE,
+  ARTHO_LOGO_EMERALD,
+  ARTHO_LOGO_PRIMARY,
+  ARTHO_LOGO_RIBBON,
+} from "../constants/assets";
 import {
   validateProfileName,
   validateStartingBalance,
@@ -11,6 +17,8 @@ interface SettingsViewProps {
   onSaveProfileName: (name: string) => void;
   darkModeEnabled: boolean;
   onToggleDarkMode: () => void;
+  activeLogoUrl?: string;
+  onSelectLogo: (url: string) => void;
   startingBalancePoisha: number;
   onSaveStartingBalance: (poisha: number) => void;
   transactionCount: number;
@@ -22,6 +30,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveProfileName,
   darkModeEnabled,
   onToggleDarkMode,
+  activeLogoUrl,
+  onSelectLogo,
   startingBalancePoisha,
   onSaveStartingBalance,
   transactionCount,
@@ -171,6 +181,98 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
         </button>
+      </section>
+
+      {/* Brand Logo & App Icon */}
+      <section className="artho-card rounded-xl p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="type-feature-title text-[var(--text-primary)]">
+                Brand Logo & App Icon
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                Custom Edition
+              </span>
+            </div>
+            <p className="type-body text-[var(--text-muted)] mt-1">
+              Select your preferred logo style featuring the architectural letter 'A' and Bangladeshi cash banknote.
+            </p>
+          </div>
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--surface-subtle)] text-[var(--text-muted)] shrink-0">
+            <ImageIcon className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 tablet:grid-cols-3 gap-3">
+          {[
+            {
+              id: "banknote",
+              name: "BDT Note Wrap",
+              badge: "Authentic Cash",
+              desc: "Authentic ৳100 note on crisp white",
+              url: ARTHO_LOGO_BANKNOTE,
+            },
+            {
+              id: "emerald",
+              name: "Forest App Badge",
+              badge: "Squircle Icon",
+              desc: "Rich pine green badge with note ribbon",
+              url: ARTHO_LOGO_EMERALD,
+            },
+            {
+              id: "ribbon",
+              name: "Minimalist Ribbon",
+              badge: "Modern Clean",
+              desc: "Origami fold with money ribbon on white",
+              url: ARTHO_LOGO_RIBBON,
+            },
+          ].map((opt) => {
+            const isSelected =
+              (activeLogoUrl || ARTHO_LOGO_PRIMARY) === opt.url;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onSelectLogo(opt.url)}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 relative ${
+                  isSelected
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]/20 shadow-sm"
+                    : "border-[var(--border-subtle)] bg-[var(--surface-card)] hover:bg-[var(--surface-subtle)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {opt.badge}
+                  </span>
+                  {isSelected && (
+                    <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-full aspect-square rounded-lg overflow-hidden bg-white p-1 border border-slate-200/80 shadow-xs flex items-center justify-center">
+                  <img
+                    src={opt.url}
+                    alt={opt.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    {opt.name}
+                  </p>
+                  <p className="type-meta text-[var(--text-muted)] mt-0.5 line-clamp-2">
+                    {opt.desc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Opening Starting Balance */}

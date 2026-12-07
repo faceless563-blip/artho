@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, Check, Plus, X } from "lucide-react";
-import { GHIBLI_ONBOARDING_COTTAGE } from "../constants/assets";
+import { ARTHO_LOGO_PRIMARY, GHIBLI_ONBOARDING_COTTAGE } from "../constants/assets";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
@@ -69,11 +69,13 @@ const ModalShell: React.FC<ModalShellProps> = ({
 interface OnboardingDialogProps {
   onComplete: (profileName: string, startingBalancePoisha: number) => void;
   onSkip: () => void;
+  logoUrl?: string;
 }
 
 export const OnboardingDialog: React.FC<OnboardingDialogProps> = ({
   onComplete,
   onSkip,
+  logoUrl,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [name, setName] = useState("");
@@ -114,8 +116,13 @@ export const OnboardingDialog: React.FC<OnboardingDialogProps> = ({
           aria-hidden="true"
         />
         <div className="absolute bottom-3 left-4 right-4 flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm text-white bg-[var(--accent)] border border-white/20 shrink-0">
-            A
+          <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 bg-white p-0.5 border border-white/20 shadow-md flex items-center justify-center">
+            <img
+              src={logoUrl || ARTHO_LOGO_PRIMARY}
+              alt="Artho Logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain rounded-lg"
+            />
           </div>
           <div>
             <h2

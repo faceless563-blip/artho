@@ -6,3 +6,15 @@ export const GHIBLI_GOALS_MEADOW =
 
 export const GHIBLI_ONBOARDING_COTTAGE =
   "/src/assets/images/ghibli_onboarding_cottage_1796664184957.jpg";
+
+// Custom Artho Brand Logos
+export const ARTHO_LOGO_BANKNOTE =
+  "/src/assets/images/artho_logo_banknote_1796669147506.jpg";
+
+export const ARTHO_LOGO_EMERALD =
+  "/src/assets/images/artho_logo_emerald_1796669146910.jpg";
+
+export const ARTHO_LOGO_RIBBON =
+  "/src/assets/images/artho_logo_ribbon_1796669146914.jpg";
+
+export const ARTHO_LOGO_PRIMARY = ARTHO_LOGO_BANKNOTE;

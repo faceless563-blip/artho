@@ -12,8 +12,9 @@ import {
   Target,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { GHIBLI_GOALS_MEADOW } from "../constants/assets";
+import { ARTHO_LOGO_PRIMARY, GHIBLI_GOALS_MEADOW } from "../constants/assets";
 import { AppView } from "../types/ledger";
+import { PWAInstallButton } from "./PWAInstallButton";
 
 interface NavigationShellProps {
   activeView: AppView;
@@ -21,6 +22,7 @@ interface NavigationShellProps {
   profileName: string;
   darkModeEnabled: boolean;
   onToggleDarkMode: () => void;
+  activeLogoUrl?: string;
   topSearchQuery: string;
   onTopSearchChange: (q: string) => void;
   onTopSearchSubmit: () => void;
@@ -85,6 +87,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   profileName,
   darkModeEnabled,
   onToggleDarkMode,
+  activeLogoUrl,
   topSearchQuery,
   onTopSearchChange,
   onTopSearchSubmit,
@@ -121,12 +124,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         <div>
           {/* Brand lockup */}
           <div className="flex items-center gap-3 px-2 mb-6">
-            <div
-              className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-base text-white shrink-0"
-              style={{ backgroundColor: "#4338CA" }}
-              aria-hidden="true"
-            >
-              A
+            <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 bg-white p-0.5 border border-white/20 shadow-md flex items-center justify-center">
+              <img
+                src={activeLogoUrl || ARTHO_LOGO_PRIMARY}
+                alt="Artho Logo"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain rounded-lg"
+              />
             </div>
             <div className="min-w-0">
               <p className="font-display text-[15px] font-bold tracking-tight leading-tight text-white">
@@ -274,11 +278,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         }}
       >
         <div className="flex flex-col items-center gap-4 w-full">
-          <div
-            className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-base text-white"
-            style={{ backgroundColor: "#4338CA" }}
-          >
-            A
+          <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 bg-white p-0.5 border border-white/20 shadow-md flex items-center justify-center">
+            <img
+              src={activeLogoUrl || ARTHO_LOGO_PRIMARY}
+              alt="Artho Logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain rounded-lg"
+            />
           </div>
 
           <button
@@ -367,6 +373,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={onOpenBdtInfo}
@@ -407,12 +414,13 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         {/* Dedicated Mobile Compact Header (< 600px) */}
         <header className="flex tablet:hidden items-center justify-between gap-3 px-4 pt-3 pb-2 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm text-white shrink-0"
-              style={{ backgroundColor: "#4338CA" }}
-              aria-hidden="true"
-            >
-              A
+            <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-white p-0.5 border border-white/20 shadow-sm flex items-center justify-center">
+              <img
+                src={activeLogoUrl || ARTHO_LOGO_PRIMARY}
+                alt="Artho Logo"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain rounded-md"
+              />
             </div>
             <span className="font-display text-[18px] font-bold tracking-tight text-[var(--text-primary)] truncate">
               {getMobilePageTitle(activeView)}
