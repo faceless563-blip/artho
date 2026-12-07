@@ -1,0 +1,288 @@
+import React from "react";
+import { Plus, ReceiptText, Search, X } from "lucide-react";
+import { TransactionRecord } from "../types/ledger";
+import { DatePreset, TypeFilter } from "../utils/finance";
+import { TransactionRow } from "./DashboardCards";
+
+interface TransactionsViewProps {
+  filteredTransactions: TransactionRecord[];
+  totalTransactionCount: number;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  typeFilter: TypeFilter;
+  onTypeFilterChange: (t: TypeFilter) => void;
+  datePreset: DatePreset;
+  onDatePresetChange: (preset: DatePreset) => void;
+  customStartDate: string;
+  customEndDate: string;
+  onCustomStartDateChange: (val: string) => void;
+  onCustomEndDateChange: (val: string) => void;
+  onResetFilters: () => void;
+  onOpenAdd: () => void;
+  onEditTransaction: (tx: TransactionRecord) => void;
+  onRequestDelete: (tx: TransactionRecord) => void;
+}
+
+const TYPE_OPTIONS: Array<{ value: TypeFilter; label: string }> = [
+  { value: "ALL", label: "All" },
+  { value: "INCOME", label: "Income" },
+  { value: "EXPENSE", label: "Expenses" },
+];
+
+const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = [
+  { value: "ALL", label: "All Time" },
+  { value: "THIS_MONTH", label: "This Month" },
+  { value: "LAST_30_DAYS", label: "Last 30 Days" },
+  { value: "CUSTOM", label: "Custom Range" },
+];
+
+export const TransactionsView: React.FC<TransactionsViewProps> = ({
+  filteredTransactions,
+  totalTransactionCount,
+  searchQuery,
+  onSearchChange,
+  typeFilter,
+  onTypeFilterChange,
+  datePreset,
+  onDatePresetChange,
+  customStartDate,
+  customEndDate,
+  onCustomStartDateChange,
+  onCustomEndDateChange,
+  onResetFilters,
+  onOpenAdd,
+  onEditTransaction,
+  onRequestDelete,
+}) => {
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    typeFilter !== "ALL" ||
+    datePreset !== "ALL";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col tablet:flex-row tablet:items-center justify-between gap-3">
+        <div>
+          <h1 className="type-page-title text-[var(--text-primary)]">
+            Transaction History
+          </h1>
+          <p className="type-label text-[var(--text-muted)] mt-1">
+            Showing{" "}
+            <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+              {filteredTransactions.length}
+            </span>{" "}
+            of{" "}
+            <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+              {totalTransactionCount}
+            </span>{" "}
+            {totalTransactionCount === 1 ? "entry" : "entries"}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenAdd}
+          className="self-start tablet:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] transition-colors duration-150 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add Transaction</span>
+        </button>
+      </div>
+
+      {/* Filters Card */}
+      <section
+        aria-label="Filter transactions"
+        className="artho-card rounded-xl p-4 tablet:p-5 space-y-4"
+      >
+        <div className="flex flex-col desktop:flex-row gap-3 desktop:items-center justify-between">
+          <div className="relative flex-1">
+            <Search
+              className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search by description or category..."
+              aria-label="Filter transactions by search"
+              className="w-full pl-9 pr-9 py-2 rounded-lg text-sm border text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              style={{
+                backgroundColor: "var(--input-bg)",
+                borderColor: "var(--input-border)",
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Transaction type filter"
+            className="inline-flex items-center p-1 rounded-lg border self-start"
+            style={{
+              backgroundColor: "var(--surface-subtle)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {TYPE_OPTIONS.map((opt) => {
+              const active = typeFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onTypeFilterChange(opt.value)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                    active
+                      ? "bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Date Presets + Custom Range */}
+        <div className="flex flex-wrap items-center gap-2">
+          {DATE_PRESETS.map((preset) => {
+            const active = datePreset === preset.value;
+            return (
+              <button
+                key={preset.value}
+                type="button"
+                onClick={() => onDatePresetChange(preset.value)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                  active
+                    ? "bg-[var(--accent)] border-[var(--accent)] text-white"
+                    : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="ml-auto text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {datePreset === "CUSTOM" && (
+          <div className="grid grid-cols-1 tablet:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label
+                htmlFor="filter-start-date"
+                className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+              >
+                From Date
+              </label>
+              <input
+                id="filter-start-date"
+                type="date"
+                value={customStartDate}
+                onChange={(e) => onCustomStartDateChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg text-sm border text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                style={{
+                  backgroundColor: "var(--input-bg)",
+                  borderColor: "var(--input-border)",
+                }}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="filter-end-date"
+                className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+              >
+                To Date
+              </label>
+              <input
+                id="filter-end-date"
+                type="date"
+                value={customEndDate}
+                onChange={(e) => onCustomEndDateChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg text-sm border text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                style={{
+                  backgroundColor: "var(--input-bg)",
+                  borderColor: "var(--input-border)",
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Transactions List */}
+      <section
+        aria-label="Transactions list"
+        className="artho-card rounded-xl p-4 tablet:p-5"
+      >
+        {filteredTransactions.length === 0 ? (
+          <div className="py-10 text-center space-y-3">
+            <div className="w-10 h-10 rounded-lg mx-auto flex items-center justify-center bg-[var(--surface-subtle)] text-[var(--text-muted)]">
+              <ReceiptText className="w-5 h-5" />
+            </div>
+            <div className="max-w-sm mx-auto">
+              <p className="type-feature-title text-[var(--text-primary)]">
+                {totalTransactionCount === 0
+                  ? "No entries recorded"
+                  : "No matching transactions"}
+              </p>
+              <p className="type-body text-[var(--text-muted)] mt-1">
+                {totalTransactionCount === 0
+                  ? "Add an income or expense entry to begin."
+                  : "Adjust your search query, type filter, or date range."}
+              </p>
+            </div>
+            {totalTransactionCount === 0 ? (
+              <button
+                type="button"
+                onClick={onOpenAdd}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Transaction</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+              >
+                <span>Clear Filters</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--divider-subtle)]">
+            {filteredTransactions.map((tx) => (
+              <TransactionRow
+                key={tx.id}
+                transaction={tx}
+                onEdit={onEditTransaction}
+                onDelete={onRequestDelete}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
