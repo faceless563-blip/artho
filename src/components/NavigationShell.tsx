@@ -481,77 +481,78 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         </header>
 
         {/* Scrollable Content Container */}
-        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[102px] tablet:pb-10 max-w-[1280px] w-full mx-auto">
+        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[92px] tablet:pb-10 max-w-[1280px] w-full mx-auto">
           {children}
         </main>
 
         {/* ================================================================== */}
-        {/* MOBILE FLOATING + FAB (Home & Transactions only)                   */}
+        {/* MOBILE FROSTED NAV PILL + DOCKED + ACTION CIRCLE CLUSTER           */}
         {/* ================================================================== */}
-        {(activeView === "dashboard" || activeView === "transactions") && (
+        <div className="tablet:hidden fixed bottom-3 inset-x-0 mx-auto z-40 w-fit max-w-[calc(100%-24px)] flex items-center justify-center gap-2.5">
+          <nav
+            aria-label="Mobile bottom navigation"
+            data-testid="mobile-floating-dock"
+            className="rounded-full px-1.5 py-1 artho-dock"
+          >
+            <div className="flex items-center justify-center gap-1">
+              {MOBILE_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    aria-label={item.mobileAriaLabel}
+                    aria-current={isActive ? "page" : undefined}
+                    className="relative w-12 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="mobile-dock-pill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 32,
+                        }}
+                        className="absolute inset-0 rounded-full artho-dock-active-pill"
+                      />
+                    )}
+                    <motion.span
+                      animate={{ scale: isActive ? 1.06 : 1 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 28,
+                      }}
+                      className={`relative z-10 flex items-center justify-center transition-colors ${
+                        isActive
+                          ? "text-[var(--accent-fg)] dark:text-white"
+                          : "text-[#42485E] dark:text-[#C8CEE3]"
+                      }`}
+                    >
+                      <Icon
+                        className="w-5 h-5"
+                        strokeWidth={isActive ? 2.35 : 1.75}
+                      />
+                    </motion.span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
           <button
             type="button"
             onClick={onOpenAddTransaction}
             aria-label="Add transaction"
             data-testid="mobile-fab"
-            className="tablet:hidden fixed right-4 bottom-[78px] z-30 w-12 h-12 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95 transition-transform shadow-lg"
+            className="w-[54px] h-[54px] shrink-0 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95 transition-transform shadow-[0_10px_26px_-6px_rgba(67,56,202,0.52)] border border-white/20"
             style={{ backgroundColor: "var(--accent)" }}
           >
-            <Plus className="w-[22px] h-[22px]" strokeWidth={2.2} />
+            <Plus className="w-[22px] h-[22px]" strokeWidth={2.35} />
           </button>
-        )}
-
-        {/* ================================================================== */}
-        {/* MOBILE COMPACT CENTERED 4-ITEM FLOATING PILL DOCK                  */}
-        {/* ================================================================== */}
-        <nav
-          aria-label="Mobile bottom navigation"
-          data-testid="mobile-floating-dock"
-          className="tablet:hidden fixed bottom-3 inset-x-0 mx-auto z-40 w-fit max-w-[calc(100%-32px)] rounded-full px-1.5 py-1 artho-dock"
-        >
-          <div className="flex items-center justify-center gap-1">
-            {MOBILE_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  aria-label={item.mobileAriaLabel}
-                  aria-current={isActive ? "page" : undefined}
-                  className="relative w-[52px] h-10 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="mobile-dock-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 32,
-                      }}
-                      className="absolute inset-0 rounded-full shadow-xs"
-                      style={{ backgroundColor: "#4338CA" }}
-                    />
-                  )}
-                  <motion.span
-                    animate={{ scale: isActive ? 1.05 : 1 }}
-                    transition={{ type: "spring", stiffness: 420, damping: 28 }}
-                    className="relative z-10 flex items-center justify-center"
-                    style={{
-                      color: isActive ? "#FFFFFF" : "#98A0BE",
-                    }}
-                  >
-                    <Icon
-                      className="w-5 h-5"
-                      strokeWidth={isActive ? 2.2 : 1.75}
-                    />
-                  </motion.span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        </div>
       </div>
     </div>
   );
