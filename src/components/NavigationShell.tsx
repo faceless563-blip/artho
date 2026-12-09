@@ -503,9 +503,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         <nav
           aria-label="Mobile bottom navigation"
           data-testid="mobile-floating-dock"
-          className="tablet:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[356px] rounded-[24px] p-1.5 artho-dock"
+          className="tablet:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-fit max-w-[calc(100%-32px)] rounded-[20px] p-1 artho-dock"
         >
-          <div className="grid grid-cols-6 items-center">
+          <div className="flex items-center justify-center gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
@@ -516,7 +516,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   onClick={() => onNavigate(item.id)}
                   aria-label={item.mobileAriaLabel}
                   aria-current={isActive ? "page" : undefined}
-                  className="relative w-11 h-11 mx-auto rounded-[16px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  className="relative w-9 h-9 rounded-[15px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   {isActive && (
                     <motion.span
@@ -526,12 +526,12 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-[18px]"
+                      className="absolute inset-0 rounded-[15px]"
                       style={{ backgroundColor: "#4338CA" }}
                     />
                   )}
                   <motion.span
-                    animate={{ scale: isActive ? 1.12 : 1 }}
+                    animate={{ scale: isActive ? 1.06 : 1 }}
                     transition={{ type: "spring", stiffness: 420, damping: 28 }}
                     className="relative z-10 flex items-center justify-center"
                     style={{
@@ -539,8 +539,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                     }}
                   >
                     <Icon
-                      className="w-5 h-5"
-                      strokeWidth={isActive ? 2.2 : 1.75}
+                      className="w-[17px] h-[17px]"
+                      strokeWidth={isActive ? 2.1 : 1.75}
                     />
                   </motion.span>
                 </button>
