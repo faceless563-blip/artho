@@ -1,0 +1,29 @@
+{
+  "packageId": "com.faceless563blip.artho",
+  "host": "artho-tau.vercel.app",
+  "name": "ARTHO",
+  "launcherName": "ARTHO",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#4338ca",
+  "themeColorDark": "#4338ca",
+  "navigationColor": "#111322",
+  "navigationColorDark": "#111322",
+  "navigationDividerColor": "#111322",
+  "navigationDividerColorDark": "#111322",
+  "backgroundColor": "#111322",
+  "startUrl": "/",
+  "iconUrl": "https://artho-tau.vercel.app/pwa-512x512.png",
+  "maskableIconUrl": "https://artho-tau.vercel.app/pwa-maskable-512x512.png",
+  "webManifestUrl": "https://artho-tau.vercel.app/manifest.webmanifest",
+  "splashScreenFadeOutDuration": 300,
+  "enableNotifications": false,
+  "signingKey": {
+    "path": "android-keystore.jks",
+    "alias": "artho"
+  },
+  "appVersion": "0.1.0",
+  "appVersionCode": 1,
+  "minSdkVersion": 24,
+  "fingerprints": []
+}
