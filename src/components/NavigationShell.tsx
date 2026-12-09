@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   ArrowLeftRight,
   BarChart3,
-  Bell,
   Home,
   Moon,
   Plus,
@@ -29,7 +28,7 @@ interface NavigationShellProps {
   onTopSearchSubmit: () => void;
   onOpenAddTransaction: () => void;
   onOpenBdtInfo: () => void;
-  onOpenLedgerStatus: () => void;
+  onOpenLedgerStatus?: () => void;
   onOpenProfileEdit: () => void;
   children: React.ReactNode;
 }
@@ -65,13 +64,9 @@ const NAV_ITEMS: Array<{
     mobileAriaLabel: "Analytics",
     icon: BarChart3,
   },
-  {
-    id: "settings",
-    label: "Settings",
-    mobileAriaLabel: "Settings",
-    icon: Settings,
-  },
 ];
+
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.id !== "transactions");
 
 function getInitials(name: string): string {
   const trimmed = name.trim();
@@ -110,7 +105,6 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   onTopSearchSubmit,
   onOpenAddTransaction,
   onOpenBdtInfo,
-  onOpenLedgerStatus,
   onOpenProfileEdit,
   children,
 }) => {
@@ -401,11 +395,16 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
 
             <button
               type="button"
-              onClick={onOpenLedgerStatus}
-              aria-label="Ledger Status"
-              className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150 cursor-pointer"
+              onClick={() => onNavigate("settings")}
+              aria-label="Settings"
+              aria-current={activeView === "settings" ? "page" : undefined}
+              className={`w-9 h-9 rounded-lg flex items-center justify-center border transition-colors duration-150 cursor-pointer ${
+                activeView === "settings"
+                  ? "bg-[var(--accent)] border-[var(--accent)] text-white"
+                  : "bg-[var(--surface-card)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              }`}
             >
-              <Bell className="w-4 h-4" />
+              <Settings className="w-4 h-4" />
             </button>
 
             <button
@@ -459,11 +458,16 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             </button>
             <button
               type="button"
-              onClick={onOpenLedgerStatus}
-              aria-label="Ledger Status"
-              className="w-10 h-10 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              onClick={() => onNavigate("settings")}
+              aria-label="Settings"
+              aria-current={activeView === "settings" ? "page" : undefined}
+              className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                activeView === "settings"
+                  ? "bg-[var(--accent)] text-white"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
             >
-              <Bell className="w-[18px] h-[18px]" />
+              <Settings className="w-[18px] h-[18px]" />
             </button>
             <button
               type="button"
@@ -477,7 +481,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         </header>
 
         {/* Scrollable Content Container */}
-        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[118px] tablet:pb-10 max-w-[1280px] w-full mx-auto">
+        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[102px] tablet:pb-10 max-w-[1280px] w-full mx-auto">
           {children}
         </main>
 
@@ -490,23 +494,23 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             onClick={onOpenAddTransaction}
             aria-label="Add transaction"
             data-testid="mobile-fab"
-            className="tablet:hidden fixed right-4 bottom-[82px] z-30 w-[52px] h-[52px] rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95 transition-transform shadow-lg"
+            className="tablet:hidden fixed right-4 bottom-[78px] z-30 w-12 h-12 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95 transition-transform shadow-lg"
             style={{ backgroundColor: "var(--accent)" }}
           >
-            <Plus className="w-6 h-6" strokeWidth={2.2} />
+            <Plus className="w-[22px] h-[22px]" strokeWidth={2.2} />
           </button>
         )}
 
         {/* ================================================================== */}
-        {/* MOBILE ULTRA-COMPACT CENTERED ICON-ONLY FLOATING DOCK              */}
+        {/* MOBILE COMPACT CENTERED 4-ITEM FLOATING PILL DOCK                  */}
         {/* ================================================================== */}
         <nav
           aria-label="Mobile bottom navigation"
           data-testid="mobile-floating-dock"
-          className="tablet:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-fit max-w-[calc(100%-32px)] rounded-[20px] p-1 artho-dock"
+          className="tablet:hidden fixed bottom-3 inset-x-0 mx-auto z-40 w-fit max-w-[calc(100%-32px)] rounded-full px-1.5 py-1 artho-dock"
         >
           <div className="flex items-center justify-center gap-1">
-            {NAV_ITEMS.map((item) => {
+            {MOBILE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
               return (
@@ -516,7 +520,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   onClick={() => onNavigate(item.id)}
                   aria-label={item.mobileAriaLabel}
                   aria-current={isActive ? "page" : undefined}
-                  className="relative w-9 h-9 rounded-[15px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  className="relative w-[52px] h-10 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   {isActive && (
                     <motion.span
@@ -526,21 +530,21 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-[15px]"
+                      className="absolute inset-0 rounded-full shadow-xs"
                       style={{ backgroundColor: "#4338CA" }}
                     />
                   )}
                   <motion.span
-                    animate={{ scale: isActive ? 1.06 : 1 }}
+                    animate={{ scale: isActive ? 1.05 : 1 }}
                     transition={{ type: "spring", stiffness: 420, damping: 28 }}
                     className="relative z-10 flex items-center justify-center"
                     style={{
-                      color: isActive ? "#FFFFFF" : "#8F96B2",
+                      color: isActive ? "#FFFFFF" : "#98A0BE",
                     }}
                   >
                     <Icon
-                      className="w-[17px] h-[17px]"
-                      strokeWidth={isActive ? 2.1 : 1.75}
+                      className="w-5 h-5"
+                      strokeWidth={isActive ? 2.2 : 1.75}
                     />
                   </motion.span>
                 </button>

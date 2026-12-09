@@ -20,7 +20,6 @@ import {
   GoalsComingSoonCard,
   IncomeSummaryCard,
   MonthStepperPill,
-  QuickActionsCard,
   SpendingDonutOverview,
   TransactionRow,
 } from "./DashboardCards";
@@ -119,15 +118,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         />
       </div>
 
-      {/* Mobile-only horizontal Quick Actions */}
-      <div className="tablet:hidden">
-        <QuickActionsCard
-          variant="mobile-row"
-          onAddIncome={() => onOpenAdd("INCOME")}
-          onAddExpense={() => onOpenAdd("EXPENSE")}
-        />
-      </div>
-
       {/* ROW 2: Spending Donut Overview */}
       <div className="grid grid-cols-1 gap-4">
         <SpendingDonutOverview
@@ -193,20 +183,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </section>
 
-        <div className="space-y-4">
-          <div className="hidden tablet:block">
-            <QuickActionsCard
-              variant="column"
-              onAddIncome={() => onOpenAdd("INCOME")}
-              onAddExpense={() => onOpenAdd("EXPENSE")}
-            />
-          </div>
-
-          <GoalsComingSoonCard
-            goals={goals}
-            onOpenGoals={() => onNavigate("goals")}
-          />
-        </div>
+        <GoalsComingSoonCard
+          goals={goals}
+          onOpenGoals={() => onNavigate("goals")}
+        />
       </div>
     </div>
   );
