@@ -2,25 +2,29 @@
 
 **Your money. Your direction.**
 
-ARTHO is a personal finance Progressive Web App (PWA).
+ARTHO is a personal finance Progressive Web App (PWA), with an Android application package built from the same production website.
 
-## Download ARTHO
+## Download ARTHO for Android
 
-**[Download the latest ARTHO PWA build](https://github.com/faceless563-blip/artho/releases/latest/download/ARTHO-PWA.zip)**
+**[Download the latest Android APK](https://github.com/faceless563-blip/artho/releases/latest)**
 
-The ZIP contains the production-built PWA files. It is intended for deployment to a static web host over HTTPS. It is **not** a native Android APK or Windows installer, and opening the ZIP directly will not install the PWA.
+Open the latest release and download the `.apk` asset. On Android, open the downloaded file and follow the installation prompts. Android may require permission to install apps from the browser or file manager.
 
-To install ARTHO as an app, open its deployed HTTPS website in a supported browser and use the browser's **Install app** / **Add to Home Screen** option.
+ARTHO's Android app uses the production website at https://artho-tau.vercel.app. An internet connection is required to load the app's live experience; offline behaviour depends on the PWA service worker and cached resources.
+
+## Use ARTHO on the web
+
+[Open ARTHO](https://artho-tau.vercel.app)
 
 ## Source code
 
-The source code is available in this public repository. Use GitHub's **Code → Download ZIP** option to download the project source.
+The source code is available in this public repository. Use GitHub's **Code → Download ZIP** option to download it.
 
 ## Releases
 
 [View all ARTHO releases](https://github.com/faceless563-blip/artho/releases).
 
-## Building locally
+## Build the web app
 
 Requirements: Bun.
 
@@ -29,9 +33,10 @@ bun install --frozen-lockfile
 bun run build
 ```
 
-The production build is generated in the `dist/` directory.
+The production build is generated in `dist/`.
 
-## Publishing a downloadable release
+## Android release setup
 
-Repository maintainers can open **Actions → Build and publish ARTHO PWA → Run workflow**, enter a version such as `v0.1.0`, and run it. The workflow builds the PWA and attaches `ARTHO-PWA.zip` to a GitHub Release.
+The Android application uses the permanent package ID `com.faceless563blip.artho` and is packaged as a Trusted Web Activity (TWA).
 
+Before the first APK can be published, the repository owner must configure the private signing-key GitHub Actions secrets. Follow [Android release setup](docs/ANDROID-RELEASE-SETUP.md). Never commit the Android keystore or its passwords.
