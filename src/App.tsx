@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
+import { AccountsView } from "./components/AccountsView";
 import { AnalyticsView } from "./components/AnalyticsView";
 import { DashboardView } from "./components/DashboardView";
+import { GoalsView } from "./components/GoalsView";
 import {
   BdtInfoModal,
   CorruptRecoveryDialog,
@@ -15,13 +17,28 @@ import { NavigationShell } from "./components/NavigationShell";
 import { SettingsView } from "./components/SettingsView";
 import { TransactionsView } from "./components/TransactionsView";
 import {
+  AccountRecord,
+  AccountType,
   AppView,
+  CurrencyCode,
+  CurrencyExchangeRecord,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
+  GoalCategory,
+  GoalHistoryEvent,
+  GoalStatus,
   LedgerStorageSchema,
+  SavingsGoalStub,
   TransactionRecord,
   TransactionType,
+  TransferRecord,
 } from "./types/ledger";
+import {
+  AnalyticsPeriodPreset,
+  calculateAnalyticsReport,
+  getAvailableCurrencies,
+  getSelectableAccountsForCurrency,
+} from "./utils/analytics";
 import { buildLedgerCsv, getCsvExportFilename } from "./utils/csv";
 import {
   DatePreset,
@@ -76,6 +93,20 @@ export default function App() {
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
 
+  // Stage 5 Analytics filters state
+  const [analyticsCurrency, setAnalyticsCurrency] = useState<CurrencyCode>(
+    initialBoot.ledger.accounts[0]?.currency ?? "BDT",
+  );
+  const [analyticsAccountId, setAnalyticsAccountId] = useState<string>("ALL");
+  const [analyticsPeriodPreset, setAnalyticsPeriodPreset] =
+    useState<AnalyticsPeriodPreset>("THIS_MONTH");
+  const [analyticsCustomStart, setAnalyticsCustomStart] = useState<string>(
+    `${currentCalendarMonth}-01`,
+  );
+  const [analyticsCustomEnd, setAnalyticsCustomEnd] = useState<string>(() =>
+    getTodayDateIso(),
+  );
+
   // Modals state
   const [txModalState, setTxModalState] = useState<{
     open: boolean;
@@ -114,17 +145,35 @@ export default function App() {
     }
   }, [ledger]);
 
-  const activeAccount = ledger.accounts[0];
-  const startingBalancePoisha = activeAccount?.startingBalancePoisha ?? 0;
+  const activeAccount =
+    ledger.accounts.find((a) => a.id === ledger.activeAccountId) ??
+    ledger.accounts[0];
+  const startingBalancePoisha =
+    activeAccount?.startingBalanceMinorUnits ??
+    activeAccount?.startingBalancePoisha ??
+    0;
+
+  const bdtPrimaryTransactions = useMemo(
+    () =>
+      ledger.transactions.filter(
+        (tx) => tx.currency === (activeAccount?.currency ?? "BDT"),
+      ),
+    [ledger.transactions, activeAccount?.currency],
+  );
 
   const ledgerTotals = useMemo(
-    () => calculateLedgerTotals(startingBalancePoisha, ledger.transactions),
-    [startingBalancePoisha, ledger.transactions],
+    () =>
+      calculateLedgerTotals(
+        startingBalancePoisha,
+        bdtPrimaryTransactions,
+        ledger.goals,
+      ),
+    [startingBalancePoisha, bdtPrimaryTransactions, ledger.goals],
   );
 
   const monthMetrics = useMemo(
-    () => calculateMonthMetrics(ledger.transactions, activeMonth),
-    [ledger.transactions, activeMonth],
+    () => calculateMonthMetrics(bdtPrimaryTransactions, activeMonth),
+    [bdtPrimaryTransactions, activeMonth],
   );
 
   const donutSlices = useMemo(
@@ -133,8 +182,8 @@ export default function App() {
   );
 
   const fiveMonthSeries = useMemo(
-    () => buildFiveMonthSeries(ledger.transactions, currentCalendarMonth),
-    [ledger.transactions, currentCalendarMonth],
+    () => buildFiveMonthSeries(bdtPrimaryTransactions, currentCalendarMonth),
+    [bdtPrimaryTransactions, currentCalendarMonth],
   );
 
   const recentTransactions = useMemo(
@@ -163,6 +212,60 @@ export default function App() {
     ],
   );
 
+  // Stage 5 Analytics derived values
+  const availableAnalyticsCurrencies = useMemo(
+    () => getAvailableCurrencies(ledger.accounts, ledger.transactions),
+    [ledger.accounts, ledger.transactions],
+  );
+
+  const effectiveAnalyticsCurrency = availableAnalyticsCurrencies.includes(
+    analyticsCurrency,
+  )
+    ? analyticsCurrency
+    : (availableAnalyticsCurrencies[0] ?? "BDT");
+
+  const selectableAnalyticsAccounts = useMemo(
+    () =>
+      getSelectableAccountsForCurrency(
+        ledger.accounts,
+        ledger.transactions,
+        effectiveAnalyticsCurrency,
+      ),
+    [ledger.accounts, ledger.transactions, effectiveAnalyticsCurrency],
+  );
+
+  const analyticsReport = useMemo(
+    () =>
+      calculateAnalyticsReport({
+        accounts: ledger.accounts,
+        transactions: ledger.transactions,
+        transfers: ledger.transfers,
+        currencyExchanges: ledger.currencyExchanges,
+        goals: ledger.goals,
+        goalHistory: ledger.goalHistory,
+        filters: {
+          currency: effectiveAnalyticsCurrency,
+          accountId: analyticsAccountId,
+          periodPreset: analyticsPeriodPreset,
+          customStartDate: analyticsCustomStart,
+          customEndDate: analyticsCustomEnd,
+        },
+      }),
+    [
+      ledger.accounts,
+      ledger.transactions,
+      ledger.transfers,
+      ledger.currencyExchanges,
+      ledger.goals,
+      ledger.goalHistory,
+      effectiveAnalyticsCurrency,
+      analyticsAccountId,
+      analyticsPeriodPreset,
+      analyticsCustomStart,
+      analyticsCustomEnd,
+    ],
+  );
+
   const handleCompleteOnboarding = (
     profileName: string,
     newStartingPoisha: number,
@@ -173,7 +276,11 @@ export default function App() {
       profileName,
       accounts: prev.accounts.map((acc, idx) =>
         idx === 0
-          ? { ...acc, startingBalancePoisha: newStartingPoisha }
+          ? {
+              ...acc,
+              startingBalancePoisha: newStartingPoisha,
+              startingBalanceMinorUnits: newStartingPoisha,
+            }
           : acc,
       ),
     }));
@@ -203,7 +310,13 @@ export default function App() {
     setLedger((prev) => ({
       ...prev,
       accounts: prev.accounts.map((acc, idx) =>
-        idx === 0 ? { ...acc, startingBalancePoisha: poisha } : acc,
+        idx === 0
+          ? {
+              ...acc,
+              startingBalancePoisha: poisha,
+              startingBalanceMinorUnits: poisha,
+            }
+          : acc,
       ),
     }));
   };
@@ -228,6 +341,8 @@ export default function App() {
 
   const handleSaveTransaction = (payload: {
     id?: string;
+    accountId: string;
+    currency: CurrencyCode;
     type: TransactionType;
     amountPoisha: number;
     description: string;
@@ -270,6 +385,8 @@ export default function App() {
           t.id === payload.id
             ? {
                 ...t,
+                accountId: payload.accountId,
+                currency: payload.currency,
                 type: payload.type,
                 amountPoisha: payload.amountPoisha,
                 description: payload.description,
@@ -282,10 +399,10 @@ export default function App() {
       } else {
         const created: TransactionRecord = {
           id: generateId("tx"),
-          accountId: prev.activeAccountId,
+          accountId: payload.accountId || prev.activeAccountId,
           type: payload.type,
           amountPoisha: payload.amountPoisha,
-          currency: "BDT",
+          currency: payload.currency || "BDT",
           description: payload.description,
           category: payload.category,
           dateIso: payload.dateIso,
@@ -315,6 +432,324 @@ export default function App() {
       transactions: prev.transactions.filter((t) => t.id !== targetId),
     }));
     setDeleteTarget(null);
+  };
+
+  // ============================================================================
+  // SAVINGS GOALS HANDLERS (Stage 2)
+  // ============================================================================
+  const recordGoalHistory = (
+    goalId: string,
+    goalName: string,
+    actionType: GoalHistoryEvent["actionType"],
+    amountPoisha?: number,
+  ) => {
+    const event: GoalHistoryEvent = {
+      id: generateId("hist"),
+      goalId,
+      goalName,
+      actionType,
+      amountPoisha,
+      timestampEpochMs: Date.now(),
+      dateIso: getTodayDateIso(),
+    };
+    setLedger((prev) => ({
+      ...prev,
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
+    }));
+  };
+
+  const handleCreateGoal = (payload: {
+    name: string;
+    targetMinorUnits: number;
+    category: GoalCategory | string;
+    targetDateIso?: string;
+    description?: string;
+  }) => {
+    const nowMs = Date.now();
+    const newGoal: SavingsGoalStub = {
+      id: generateId("goal"),
+      name: payload.name.trim(),
+      targetMinorUnits: payload.targetMinorUnits,
+      allocatedMinorUnits: 0,
+      currency: "BDT",
+      category: payload.category,
+      targetDateIso: payload.targetDateIso,
+      description: payload.description,
+      status: "active",
+      createdAtEpochMs: nowMs,
+      updatedAtEpochMs: nowMs,
+    };
+
+    setLedger((prev) => ({
+      ...prev,
+      goals: [...prev.goals, newGoal],
+    }));
+
+    recordGoalHistory(newGoal.id, newGoal.name, "CREATED", newGoal.targetMinorUnits);
+  };
+
+  const handleEditGoal = (payload: {
+    id: string;
+    name: string;
+    targetMinorUnits: number;
+    category: string;
+    targetDateIso?: string;
+    description?: string;
+  }) => {
+    const nowMs = Date.now();
+    let goalName = payload.name;
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id === payload.id) {
+          goalName = payload.name;
+          const updatedStatus =
+            g.status === "completed" && payload.targetMinorUnits > g.allocatedMinorUnits
+              ? "active"
+              : g.status;
+          return {
+            ...g,
+            name: payload.name.trim(),
+            targetMinorUnits: payload.targetMinorUnits,
+            category: payload.category,
+            targetDateIso: payload.targetDateIso,
+            description: payload.description,
+            status: updatedStatus,
+            updatedAtEpochMs: nowMs,
+          };
+        }
+        return g;
+      }),
+    }));
+    recordGoalHistory(payload.id, goalName, "EDITED");
+  };
+
+  const handleAllocateGoal = (goalId: string, amountPoisha: number) => {
+    if (amountPoisha <= 0) return;
+    if (amountPoisha > ledgerTotals.availableBalancePoisha) return;
+
+    let targetGoalName = "";
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id === goalId) {
+          targetGoalName = g.name;
+          const nextAlloc = g.allocatedMinorUnits + amountPoisha;
+          const isNowComplete = nextAlloc >= g.targetMinorUnits;
+          return {
+            ...g,
+            allocatedMinorUnits: nextAlloc,
+            status: isNowComplete ? "completed" : g.status,
+            updatedAtEpochMs: Date.now(),
+          };
+        }
+        return g;
+      }),
+    }));
+
+    recordGoalHistory(goalId, targetGoalName || "Goal", "ALLOCATED", amountPoisha);
+  };
+
+  const handleWithdrawGoal = (goalId: string, amountPoisha: number) => {
+    if (amountPoisha <= 0) return;
+    let targetGoalName = "";
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id === goalId) {
+          targetGoalName = g.name;
+          const nextAlloc = Math.max(0, g.allocatedMinorUnits - amountPoisha);
+          const wasCompleted = g.status === "completed";
+          const nextStatus = wasCompleted && nextAlloc < g.targetMinorUnits ? "active" : g.status;
+          return {
+            ...g,
+            allocatedMinorUnits: nextAlloc,
+            status: nextStatus,
+            updatedAtEpochMs: Date.now(),
+          };
+        }
+        return g;
+      }),
+    }));
+
+    recordGoalHistory(goalId, targetGoalName || "Goal", "WITHDRAWN", amountPoisha);
+  };
+
+  const handleTogglePauseGoal = (goalId: string) => {
+    let targetGoalName = "";
+    let toggledAction: GoalHistoryEvent["actionType"] = "PAUSED";
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id === goalId) {
+          targetGoalName = g.name;
+          if (g.status === "active") {
+            toggledAction = "PAUSED";
+            return {
+              ...g,
+              status: "paused" as GoalStatus,
+              updatedAtEpochMs: Date.now(),
+            };
+          } else if (g.status === "paused") {
+            toggledAction = "RESUMED";
+            return {
+              ...g,
+              status: "active" as GoalStatus,
+              updatedAtEpochMs: Date.now(),
+            };
+          }
+        }
+        return g;
+      }),
+    }));
+    recordGoalHistory(goalId, targetGoalName || "Goal", toggledAction);
+  };
+
+  const handleCompleteGoal = (goalId: string) => {
+    let targetGoalName = "";
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id === goalId) {
+          targetGoalName = g.name;
+          return {
+            ...g,
+            status: "completed",
+            updatedAtEpochMs: Date.now(),
+          };
+        }
+        return g;
+      }),
+    }));
+    recordGoalHistory(goalId, targetGoalName || "Goal", "COMPLETED");
+  };
+
+  const handleDeleteGoal = (goalId: string) => {
+    let targetGoalName = "";
+    setLedger((prev) => {
+      const target = prev.goals.find((g) => g.id === goalId);
+      if (target) {
+        targetGoalName = target.name;
+      }
+      return {
+        ...prev,
+        goals: prev.goals.filter((g) => g.id !== goalId),
+      };
+    });
+    recordGoalHistory(goalId, targetGoalName || "Goal", "DELETED");
+  };
+
+  // ============================================================================
+  // ACCOUNTS, TRANSFERS & EXCHANGES HANDLERS (Stage 3)
+  // ============================================================================
+  const handleCreateAccount = (payload: {
+    name: string;
+    currency: CurrencyCode;
+    accountType: AccountType;
+    startingBalanceMinorUnits: number;
+    description?: string;
+  }) => {
+    const nowMs = Date.now();
+    const newAcc: AccountRecord = {
+      id: generateId("acc"),
+      name: payload.name,
+      currency: payload.currency,
+      accountType: payload.accountType,
+      startingBalancePoisha: payload.startingBalanceMinorUnits,
+      startingBalanceMinorUnits: payload.startingBalanceMinorUnits,
+      description: payload.description,
+      archived: false,
+      createdAtEpochMs: nowMs,
+      updatedAtEpochMs: nowMs,
+    };
+    setLedger((prev) => ({
+      ...prev,
+      hasCompletedSetup: true,
+      accounts: [...prev.accounts, newAcc],
+    }));
+  };
+
+  const handleToggleArchiveAccount = (accountId: string) => {
+    setLedger((prev) => {
+      const nextAccounts = prev.accounts.map((acc) =>
+        acc.id === accountId
+          ? { ...acc, archived: !acc.archived, updatedAtEpochMs: Date.now() }
+          : acc,
+      );
+      const activeList = nextAccounts.filter((a) => !a.archived);
+      const nextActiveId =
+        activeList.some((a) => a.id === prev.activeAccountId)
+          ? prev.activeAccountId
+          : (activeList[0]?.id ?? prev.activeAccountId);
+      return {
+        ...prev,
+        activeAccountId: nextActiveId,
+        accounts: nextAccounts,
+      };
+    });
+  };
+
+  const handleRecordTransfer = (payload: {
+    sourceAccountId: string;
+    destinationAccountId: string;
+    amountMinorUnits: number;
+    description?: string;
+    dateIso: string;
+  }) => {
+    const src = ledger.accounts.find((a) => a.id === payload.sourceAccountId);
+    if (!src) return;
+    const record: TransferRecord = {
+      id: generateId("tr"),
+      sourceAccountId: payload.sourceAccountId,
+      destinationAccountId: payload.destinationAccountId,
+      currency: src.currency,
+      amountMinorUnits: payload.amountMinorUnits,
+      description: payload.description,
+      dateIso: payload.dateIso,
+      createdAtEpochMs: Date.now(),
+    };
+    setLedger((prev) => ({
+      ...prev,
+      transfers: [record, ...(prev.transfers ?? [])],
+    }));
+  };
+
+  const handleRecordExchange = (payload: {
+    sourceAccountId: string;
+    destinationAccountId: string;
+    sourceAmountMinorUnits: number;
+    destinationAmountMinorUnits: number;
+    dateIso: string;
+  }) => {
+    const src = ledger.accounts.find((a) => a.id === payload.sourceAccountId);
+    const dst = ledger.accounts.find(
+      (a) => a.id === payload.destinationAccountId,
+    );
+    if (!src || !dst) return;
+    const record: CurrencyExchangeRecord = {
+      id: generateId("ex"),
+      sourceAccountId: payload.sourceAccountId,
+      destinationAccountId: payload.destinationAccountId,
+      sourceCurrency: src.currency,
+      destinationCurrency: dst.currency,
+      sourceAmountMinorUnits: payload.sourceAmountMinorUnits,
+      destinationAmountMinorUnits: payload.destinationAmountMinorUnits,
+      exchangeRate:
+        payload.sourceAmountMinorUnits > 0
+          ? Number(
+              (
+                payload.destinationAmountMinorUnits /
+                payload.sourceAmountMinorUnits
+              ).toFixed(6),
+            )
+          : 1,
+      dateIso: payload.dateIso,
+      createdAtEpochMs: Date.now(),
+    };
+    setLedger((prev) => ({
+      ...prev,
+      currencyExchanges: [record, ...(prev.currencyExchanges ?? [])],
+    }));
   };
 
   const handleExportCsv = () => {
@@ -367,6 +802,7 @@ export default function App() {
             donutSlices={donutSlices}
             fiveMonthSeries={fiveMonthSeries}
             recentTransactions={recentTransactions}
+            goals={ledger.goals}
             onNavigate={setActiveView}
             onOpenAdd={handleOpenAdd}
             onEditTransaction={handleOpenEdit}
@@ -375,6 +811,7 @@ export default function App() {
 
         {activeView === "transactions" && (
           <TransactionsView
+            availableBalancePoisha={ledgerTotals.availableBalancePoisha}
             filteredTransactions={filteredTransactions}
             totalTransactionCount={ledger.transactions.length}
             searchQuery={searchQuery}
@@ -400,15 +837,62 @@ export default function App() {
           />
         )}
 
+        {activeView === "goals" && (
+          <GoalsView
+            totalBalancePoisha={ledgerTotals.totalBalancePoisha}
+            availableBalancePoisha={ledgerTotals.availableBalancePoisha}
+            totalReservedPoisha={ledgerTotals.totalReservedPoisha}
+            goals={ledger.goals}
+            goalHistory={ledger.goalHistory ?? []}
+            onAllocateGoal={handleAllocateGoal}
+            onWithdrawGoal={handleWithdrawGoal}
+            onCreateGoal={handleCreateGoal}
+            onEditGoal={handleEditGoal}
+            onTogglePauseGoal={handleTogglePauseGoal}
+            onCompleteGoal={handleCompleteGoal}
+            onDeleteGoal={handleDeleteGoal}
+          />
+        )}
+
+        {activeView === "accounts" && (
+          <AccountsView
+            accounts={ledger.accounts}
+            activeAccountId={ledger.activeAccountId}
+            transactions={ledger.transactions}
+            transfers={ledger.transfers ?? []}
+            currencyExchanges={ledger.currencyExchanges ?? []}
+            onSelectActiveAccount={(id) =>
+              setLedger((prev) => ({ ...prev, activeAccountId: id }))
+            }
+            onCreateAccount={handleCreateAccount}
+            onToggleArchiveAccount={handleToggleArchiveAccount}
+            onRecordTransfer={handleRecordTransfer}
+            onRecordExchange={handleRecordExchange}
+          />
+        )}
+
         {activeView === "analytics" && (
           <AnalyticsView
-            activeMonth={activeMonth}
-            onPrevMonth={() => setActiveMonth((m) => shiftYearMonth(m, -1))}
-            onNextMonth={() => setActiveMonth((m) => shiftYearMonth(m, 1))}
-            onSelectMonth={setActiveMonth}
-            monthMetrics={monthMetrics}
-            donutSlices={donutSlices}
-            fiveMonthSeries={fiveMonthSeries}
+            report={analyticsReport}
+            availableCurrencies={availableAnalyticsCurrencies}
+            selectedCurrency={effectiveAnalyticsCurrency}
+            onSelectCurrency={(c) => {
+              setAnalyticsCurrency(c);
+              setAnalyticsAccountId("ALL");
+            }}
+            selectedAccountId={analyticsAccountId}
+            onSelectAccount={setAnalyticsAccountId}
+            periodPreset={analyticsPeriodPreset}
+            onSelectPeriodPreset={setAnalyticsPeriodPreset}
+            customStartDate={analyticsCustomStart}
+            customEndDate={analyticsCustomEnd}
+            onCustomStartDateChange={setAnalyticsCustomStart}
+            onCustomEndDateChange={setAnalyticsCustomEnd}
+            selectableAccounts={selectableAnalyticsAccounts}
+            totalLedgerTransactionsCount={ledger.transactions.length}
+            onOpenAdd={handleOpenAdd}
+            onEditTransaction={handleOpenEdit}
+            onRequestDelete={setDeleteTarget}
           />
         )}
 
@@ -418,10 +902,6 @@ export default function App() {
             onSaveProfileName={handleSaveProfileName}
             darkModeEnabled={ledger.darkModeEnabled}
             onToggleDarkMode={handleToggleDarkMode}
-            activeLogoUrl={ledger.activeLogoUrl}
-            onSelectLogo={(url) =>
-              setLedger((prev) => ({ ...prev, activeLogoUrl: url }))
-            }
             startingBalancePoisha={startingBalancePoisha}
             onSaveStartingBalance={handleSaveStartingBalance}
             transactionCount={ledger.transactions.length}
@@ -444,6 +924,8 @@ export default function App() {
           mode={txModalState.mode}
           initialType={txModalState.initialType}
           editingTransaction={txModalState.editingTransaction}
+          accounts={ledger.accounts}
+          defaultAccountId={ledger.activeAccountId}
           customExpenseCategories={ledger.customExpenseCategories}
           customIncomeCategories={ledger.customIncomeCategories}
           onClose={() =>

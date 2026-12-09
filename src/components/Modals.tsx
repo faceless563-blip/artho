@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { AlertTriangle, Check, Plus, X } from "lucide-react";
 import { ARTHO_LOGO_PRIMARY, GHIBLI_ONBOARDING_COTTAGE } from "../constants/assets";
 import {
+  AccountRecord,
+  CurrencyCode,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   TransactionRecord,
@@ -14,7 +16,12 @@ import {
   validateStartingBalance,
   validateTransactionInput,
 } from "../utils/finance";
-import { formatPoisha, formatPoishaPlainInput } from "../utils/money";
+import {
+  formatMultiCurrencyMinor,
+  formatPoisha,
+  formatPoishaPlainInput,
+  getCurrencySymbol,
+} from "../utils/money";
 import { generateId } from "../utils/storage";
 
 /* -------------------------------------------------------------------------- */
@@ -239,11 +246,15 @@ interface TransactionModalProps {
   mode: "add" | "edit";
   initialType: TransactionType;
   editingTransaction: TransactionRecord | null;
+  accounts?: AccountRecord[];
+  defaultAccountId?: string;
   customExpenseCategories: string[];
   customIncomeCategories: string[];
   onClose: () => void;
   onSave: (payload: {
     id?: string;
+    accountId: string;
+    currency: CurrencyCode;
     type: TransactionType;
     amountPoisha: number;
     description: string;
@@ -257,12 +268,34 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   mode,
   initialType,
   editingTransaction,
+  accounts = [],
+  defaultAccountId,
   customExpenseCategories,
   customIncomeCategories,
   onClose,
   onSave,
 }) => {
   const [submissionToken] = useState(() => generateId("sub"));
+  const activeAccounts = accounts.filter((a) => !a.archived);
+  const selectableAccounts =
+    editingTransaction &&
+    !activeAccounts.some((a) => a.id === editingTransaction.accountId)
+      ? [
+          ...activeAccounts,
+          ...accounts.filter((a) => a.id === editingTransaction.accountId),
+        ]
+      : activeAccounts;
+  const fallbackAccountId =
+    editingTransaction?.accountId ??
+    defaultAccountId ??
+    selectableAccounts[0]?.id ??
+    "acc_primary_bdt";
+  const [accountId, setAccountId] = useState<string>(fallbackAccountId);
+  const selectedAccount = accounts.find((a) => a.id === accountId);
+  const selectedCurrency: CurrencyCode =
+    selectedAccount?.currency ?? editingTransaction?.currency ?? "BDT";
+  const currencySymbol = getCurrencySymbol(selectedCurrency);
+
   const [type, setType] = useState<TransactionType>(
     editingTransaction ? editingTransaction.type : initialType,
   );
@@ -340,6 +373,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       description,
       category,
       dateIso,
+      currency: selectedCurrency,
     });
     if (!validation.valid || validation.amountPoisha === undefined) {
       setErrors(validation.errors);
@@ -347,6 +381,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
     onSave({
       id: editingTransaction?.id,
+      accountId,
+      currency: selectedCurrency,
       type,
       amountPoisha: validation.amountPoisha,
       description: description.trim(),
@@ -414,6 +450,35 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </button>
         </div>
 
+        {/* Account Selector (shown when multiple accounts exist) */}
+        {selectableAccounts.length > 1 && (
+          <div>
+            <label
+              htmlFor="tx-account"
+              className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
+            >
+              Account
+            </label>
+            <select
+              id="tx-account"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-lg text-sm border text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              style={{
+                backgroundColor: "var(--input-bg)",
+                borderColor: "var(--input-border)",
+              }}
+            >
+              {selectableAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name} ({acc.currency})
+                  {acc.archived ? " — Archived" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Amount + Date */}
         <div className="grid grid-cols-1 tablet:grid-cols-2 gap-3.5">
           <div>
@@ -421,11 +486,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               htmlFor="tx-amount"
               className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
             >
-              Amount (BDT)
+              Amount ({selectedCurrency})
             </label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular font-semibold text-[var(--text-muted)]">
-                ৳
+                {currencySymbol}
               </span>
               <input
                 id="tx-amount"
@@ -645,7 +710,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
               </span>{" "}
               (
               <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                {formatPoisha(transaction.amountPoisha)}
+                {formatMultiCurrencyMinor(transaction.amountPoisha, transaction.currency)}
               </span>
               ) from your local ledger.
             </p>
@@ -707,8 +772,8 @@ export const BdtInfoModal: React.FC<{ onClose: () => void }> = ({
         </button>
       </div>
       <p className="type-body text-[var(--text-muted)]">
-        Stage 1 operates exclusively in Bangladeshi Taka using exact integer
-        poisha math with zero floating-point rounding drift.
+        Artho stores balances and transactions using exact integer minor-unit
+        arithmetic with zero floating-point rounding drift.
       </p>
       <div className="flex justify-end pt-1">
         <button
@@ -960,7 +1025,7 @@ export const CorruptRecoveryDialog: React.FC<CorruptRecoveryDialogProps> = ({
             <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
               {backupKey ?? "artho_ledger_corrupt_bak"}
             </span>{" "}
-            and a clean Stage 1 ledger was initialized.
+            and a clean local ledger was initialized.
           </p>
         </div>
       </div>

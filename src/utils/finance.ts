@@ -1,9 +1,10 @@
 import {
+  CurrencyCode,
   DONUT_PALETTE,
   TransactionRecord,
   TransactionType,
 } from "../types/ledger";
-import { parseBdtToPoisha } from "./money";
+import { parseAmountToMinorUnits, parseBdtToPoisha } from "./money";
 
 const MONTH_SHORT_NAMES = [
   "Jan",
@@ -158,6 +159,7 @@ export interface TransactionValidationInput {
   description: string;
   category: string;
   dateIso: string;
+  currency?: CurrencyCode;
 }
 
 export interface TransactionValidationResult {
@@ -175,13 +177,17 @@ export function validateTransactionInput(
   input: TransactionValidationInput,
 ): TransactionValidationResult {
   const errors: TransactionValidationResult["errors"] = {};
+  const currency: CurrencyCode = input.currency ?? "BDT";
 
-  const strippedAmount = input.amountRaw.trim().replace(/^৳/, "").trim();
+  const strippedAmount = input.amountRaw.trim().replace(/^[৳$€]/, "").trim();
   let amountPoisha: number | undefined;
   if (strippedAmount.length === 0) {
-    errors.amount = "Enter an amount in BDT.";
+    errors.amount = `Enter an amount in ${currency}.`;
   } else {
-    const parsed = parseBdtToPoisha(input.amountRaw);
+    const parsed =
+      currency === "BDT"
+        ? parseBdtToPoisha(input.amountRaw)
+        : parseAmountToMinorUnits(input.amountRaw, currency);
     if (parsed === null) {
       errors.amount =
         "Enter a valid positive amount (up to 2 decimal places).";
@@ -248,6 +254,8 @@ export interface LedgerTotals {
   startingBalancePoisha: number;
   totalIncomePoisha: number;
   totalExpensePoisha: number;
+  totalBalancePoisha: number;
+  totalReservedPoisha: number;
   availableBalancePoisha: number;
   netCashFlowPoisha: number;
 }
@@ -255,6 +263,7 @@ export interface LedgerTotals {
 export function calculateLedgerTotals(
   startingBalancePoisha: number,
   transactions: readonly TransactionRecord[],
+  goals: readonly { status?: string; allocatedMinorUnits: number }[] = [],
 ): LedgerTotals {
   let totalIncomePoisha = 0;
   let totalExpensePoisha = 0;
@@ -265,12 +274,28 @@ export function calculateLedgerTotals(
       totalExpensePoisha += tx.amountPoisha;
     }
   }
+  const totalBalancePoisha =
+    startingBalancePoisha + totalIncomePoisha - totalExpensePoisha;
+
+  let totalReservedPoisha = 0;
+  for (const g of goals) {
+    if (!g.status || g.status === "active" || g.status === "paused") {
+      totalReservedPoisha += g.allocatedMinorUnits;
+    }
+  }
+
+  const availableBalancePoisha = Math.max(
+    0,
+    totalBalancePoisha - totalReservedPoisha,
+  );
+
   return {
     startingBalancePoisha,
     totalIncomePoisha,
     totalExpensePoisha,
-    availableBalancePoisha:
-      startingBalancePoisha + totalIncomePoisha - totalExpensePoisha,
+    totalBalancePoisha,
+    totalReservedPoisha,
+    availableBalancePoisha,
     netCashFlowPoisha: totalIncomePoisha - totalExpensePoisha,
   };
 }

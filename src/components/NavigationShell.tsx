@@ -10,8 +10,9 @@ import {
   Settings,
   Sun,
   Target,
+  Wallet,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
 import { ARTHO_LOGO_PRIMARY, GHIBLI_GOALS_MEADOW } from "../constants/assets";
 import { AppView } from "../types/ledger";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -47,6 +48,18 @@ const NAV_ITEMS: Array<{
     icon: ArrowLeftRight,
   },
   {
+    id: "goals",
+    label: "Goals",
+    mobileAriaLabel: "Goals",
+    icon: Target,
+  },
+  {
+    id: "accounts",
+    label: "Accounts",
+    mobileAriaLabel: "Accounts",
+    icon: Wallet,
+  },
+  {
     id: "analytics",
     label: "Analytics",
     mobileAriaLabel: "Analytics",
@@ -74,6 +87,10 @@ function getMobilePageTitle(view: AppView): string {
       return "Artho";
     case "transactions":
       return "Transactions";
+    case "goals":
+      return "Goals";
+    case "accounts":
+      return "Accounts";
     case "analytics":
       return "Analytics";
     case "settings":
@@ -203,7 +220,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                 className="type-meta mt-0.5 leading-snug"
                 style={{ color: "var(--sidebar-muted)" }}
               >
-                Target jars arrive in Stage 2.
+                Target jars for planned goals.
               </p>
             </div>
           </div>
@@ -486,9 +503,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         <nav
           aria-label="Mobile bottom navigation"
           data-testid="mobile-floating-dock"
-          className="tablet:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[224px] max-w-[224px] rounded-[24px] p-1.5 artho-dock"
+          className="tablet:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[356px] rounded-[24px] p-1.5 artho-dock"
         >
-          <div className="grid grid-cols-4 items-center">
+          <div className="grid grid-cols-6 items-center">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
@@ -499,7 +516,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   onClick={() => onNavigate(item.id)}
                   aria-label={item.mobileAriaLabel}
                   aria-current={isActive ? "page" : undefined}
-                  className="relative w-12 h-12 mx-auto rounded-[18px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  className="relative w-11 h-11 mx-auto rounded-[16px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   {isActive && (
                     <motion.span

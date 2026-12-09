@@ -1,6 +1,11 @@
 import React from "react";
 import { ArrowRight, Plus, ReceiptText } from "lucide-react";
-import { AppView, TransactionRecord, TransactionType } from "../types/ledger";
+import {
+  AppView,
+  SavingsGoalStub,
+  TransactionRecord,
+  TransactionType,
+} from "../types/ledger";
 import {
   DonutSlice,
   LedgerTotals,
@@ -14,7 +19,6 @@ import {
   ExpenseSummaryCard,
   GoalsComingSoonCard,
   IncomeSummaryCard,
-  IncomeVsExpenseChart,
   MonthStepperPill,
   QuickActionsCard,
   SpendingDonutOverview,
@@ -33,6 +37,7 @@ interface DashboardViewProps {
   donutSlices: DonutSlice[];
   fiveMonthSeries: MonthlySeriesPoint[];
   recentTransactions: TransactionRecord[];
+  goals: SavingsGoalStub[];
   onNavigate: (view: AppView) => void;
   onOpenAdd: (defaultType: TransactionType) => void;
   onEditTransaction: (tx: TransactionRecord) => void;
@@ -50,6 +55,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   donutSlices,
   fiveMonthSeries,
   recentTransactions,
+  goals,
   onNavigate,
   onOpenAdd,
   onEditTransaction,
@@ -122,18 +128,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         />
       </div>
 
-      {/* ROW 2: Spending Donut + 5-Month Monthly Trend */}
-      <div className="grid grid-cols-1 tablet:grid-cols-2 desktop:grid-cols-[1fr_1.05fr] gap-4">
+      {/* ROW 2: Spending Donut Overview */}
+      <div className="grid grid-cols-1 gap-4">
         <SpendingDonutOverview
           slices={donutSlices}
           totalExpensePoisha={monthMetrics.expensePoisha}
           monthLabel={monthLabel}
-        />
-
-        <IncomeVsExpenseChart
-          series={fiveMonthSeries}
-          activeMonth={activeMonth}
-          onSelectMonth={onSelectMonth}
         />
       </div>
 
@@ -202,7 +202,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
           </div>
 
-          <GoalsComingSoonCard />
+          <GoalsComingSoonCard
+            goals={goals}
+            onOpenGoals={() => onNavigate("goals")}
+          />
         </div>
       </div>
     </div>

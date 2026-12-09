@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
@@ -11,14 +12,18 @@ import {
   Wallet,
 } from "lucide-react";
 import { GHIBLI_GOALS_MEADOW } from "../constants/assets";
-import { TransactionRecord } from "../types/ledger";
+import { SavingsGoalStub, TransactionRecord } from "../types/ledger";
 import {
   DonutSlice,
   MonthlySeriesPoint,
   formatDisplayDate,
   formatMonthYearLabel,
 } from "../utils/finance";
-import { formatPoisha, formatPoishaCompact } from "../utils/money";
+import {
+  formatMultiCurrencyMinor,
+  formatPoisha,
+  formatPoishaCompact,
+} from "../utils/money";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { CategoryIcon } from "./CategoryIcon";
 
@@ -382,12 +387,7 @@ export const SpendingDonutOverview: React.FC<SpendingDonutOverviewProps> = ({
         </div>
 
         <div className="w-full min-w-0 flex-1 space-y-2.5">
-          {slices.length === 0 ? (
-            <p className="type-body text-[var(--text-muted)]">
-              No expenses recorded for {monthLabel}.
-            </p>
-          ) : (
-            slices.map((slice) => (
+          {slices.map((slice) => (
               <div
                 key={slice.category}
                 className="flex items-baseline justify-between gap-2"
@@ -411,8 +411,7 @@ export const SpendingDonutOverview: React.FC<SpendingDonutOverviewProps> = ({
                   </span>
                 </div>
               </div>
-            ))
-          )}
+            ))}
         </div>
       </div>
     </motion.section>
@@ -697,16 +696,31 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
   );
 };
 
-export const GoalsComingSoonCard: React.FC = () => {
+interface GoalsComingSoonCardProps {
+  goals?: SavingsGoalStub[];
+  onOpenGoals?: () => void;
+}
+
+export const GoalsComingSoonCard: React.FC<GoalsComingSoonCardProps> = ({
+  goals = [],
+  onOpenGoals,
+}) => {
   const [imgError, setImgError] = useState(false);
+  const totalReservedPoisha = goals.reduce(
+    (sum, g) => sum + (g.status !== "completed" ? g.allocatedMinorUnits : 0),
+    0,
+  );
 
   return (
     <motion.section
       whileHover={{ y: -4 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 350, damping: 28 }}
-      aria-label="Savings Goals Stage 2 Preview"
-      className="artho-card rounded-xl p-4 tablet:p-5 flex items-center gap-4 transition-all duration-300 hover:shadow-[0_0_25px_rgba(99,102,241,0.18)]"
+      aria-label="Savings Goals"
+      onClick={onOpenGoals}
+      className={`artho-card rounded-xl p-4 tablet:p-5 flex items-center gap-4 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.2)] ${
+        onOpenGoals ? "cursor-pointer" : ""
+      }`}
     >
       <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-subtle)] flex items-center justify-center">
         {!imgError ? (
@@ -723,14 +737,26 @@ export const GoalsComingSoonCard: React.FC = () => {
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="type-eyebrow text-[var(--text-muted)]">
-          Stage 2 · Preview
+        <p className="type-eyebrow text-[var(--income-fg)]">
+          {goals.length} Active {goals.length === 1 ? "Goal" : "Goals"}
         </p>
-        <h3 className="type-feature-title text-[var(--text-primary)] mt-1">
-          Savings Goals
+        <h3 className="type-feature-title text-[var(--text-primary)] mt-1 flex items-center justify-between gap-2">
+          <span>Savings Goals</span>
+          {onOpenGoals && (
+            <ArrowRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+          )}
         </h3>
         <p className="mt-1 type-body text-[var(--text-muted)]">
-          Dedicated target jars for emergency funds and planned purchases.
+          {totalReservedPoisha > 0 ? (
+            <>
+              <span className="font-mono-tabular font-semibold text-[var(--income-fg)]">
+                {formatPoisha(totalReservedPoisha)}
+              </span>{" "}
+              reserved across your goal jars.
+            </>
+          ) : (
+            "Reserve money for laptops, travel, and planned goals."
+          )}
         </p>
       </div>
     </motion.section>
@@ -744,6 +770,7 @@ interface TransactionRowProps {
   transaction: TransactionRecord;
   onEdit: (tx: TransactionRecord) => void;
   onDelete?: (tx: TransactionRecord) => void;
+  index?: number;
 }
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({
@@ -783,8 +810,15 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({
           }}
         >
           {isIncome
-            ? formatPoisha(transaction.amountPoisha, { showPlus: true })
-            : formatPoisha(-transaction.amountPoisha)}
+            ? formatMultiCurrencyMinor(
+                transaction.amountPoisha,
+                transaction.currency,
+                { showPlus: true },
+              )
+            : formatMultiCurrencyMinor(
+                -transaction.amountPoisha,
+                transaction.currency,
+              )}
         </span>
 
         {onDelete && (

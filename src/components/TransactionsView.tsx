@@ -1,10 +1,21 @@
 import React from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Plus, ReceiptText, Search, X } from "lucide-react";
-import { TransactionRecord } from "../types/ledger";
+import { TransactionRecord, TransactionType } from "../types/ledger";
 import { DatePreset, TypeFilter } from "../utils/finance";
+import { formatPoisha } from "../utils/money";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { TransactionRow } from "./DashboardCards";
 
+export interface TransactionDeltaEvent {
+  id: string;
+  amountPoisha: number;
+  type: TransactionType;
+}
+
 interface TransactionsViewProps {
+  availableBalancePoisha: number;
+  recentDeltas?: TransactionDeltaEvent[];
   filteredTransactions: TransactionRecord[];
   totalTransactionCount: number;
   searchQuery: string;
@@ -37,6 +48,8 @@ const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = [
 ];
 
 export const TransactionsView: React.FC<TransactionsViewProps> = ({
+  availableBalancePoisha,
+  recentDeltas = [],
   filteredTransactions,
   totalTransactionCount,
   searchQuery,
@@ -58,6 +71,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     searchQuery.trim().length > 0 ||
     typeFilter !== "ALL" ||
     datePreset !== "ALL";
+
+  const filteredNetPoisha = filteredTransactions.reduce((sum, tx) => {
+    return sum + (tx.type === "INCOME" ? tx.amountPoisha : -tx.amountPoisha);
+  }, 0);
 
   return (
     <div className="space-y-6">
@@ -140,13 +157,24 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   key={opt.value}
                   type="button"
                   onClick={() => onTypeFilterChange(opt.value)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                    active
-                      ? "bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
+                  className="relative px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  {opt.label}
+                  {active && (
+                    <motion.span
+                      layoutId="tx-type-filter-pill"
+                      transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                      className="absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-xs"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 transition-colors ${
+                      active
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
                 </button>
               );
             })}
@@ -162,13 +190,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 key={preset.value}
                 type="button"
                 onClick={() => onDatePresetChange(preset.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                className={`relative px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                   active
-                    ? "bg-[var(--accent)] border-[var(--accent)] text-white"
+                    ? "border-[var(--accent)] text-white"
                     : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
                 }`}
               >
-                {preset.label}
+                {active && (
+                  <motion.span
+                    layoutId="tx-date-preset-pill"
+                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                    className="absolute inset-0 rounded-[7px] bg-[var(--accent)]"
+                  />
+                )}
+                <span className="relative z-10">{preset.label}</span>
               </button>
             );
           })}
@@ -229,11 +264,76 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         )}
       </section>
 
-      {/* Transactions List */}
+      {/* Live BALANCE + Staggered Transactions List (matches video 00:09–00:13) */}
       <section
         aria-label="Transactions list"
-        className="artho-card rounded-xl p-4 tablet:p-5"
+        className="artho-card rounded-xl p-4 tablet:p-5 space-y-4"
       >
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--divider-subtle)]">
+          <div>
+            <p className="type-eyebrow text-[var(--text-muted)]">BALANCE</p>
+            <AnimatedNumber
+              valuePoisha={availableBalancePoisha}
+              data-testid="transactions-live-balance"
+              className="block mt-1 text-[26px] tablet:text-[30px] font-bold tracking-tight text-[var(--text-primary)] font-mono-tabular leading-tight"
+            />
+          </div>
+
+          <div className="flex flex-col items-end gap-1 min-h-[42px] justify-center">
+            <AnimatePresence initial={false}>
+              {recentDeltas.length > 0 ? (
+                recentDeltas.map((delta) => {
+                  const isIncome = delta.type === "INCOME";
+                  return (
+                    <motion.span
+                      key={delta.id}
+                      initial={{ opacity: 0, y: 12, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -12, scale: 0.92 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 26,
+                      }}
+                      className="text-xs font-semibold font-mono-tabular px-2 py-0.5 rounded-md border"
+                      style={{
+                        backgroundColor: isIncome
+                          ? "var(--income-soft)"
+                          : "var(--expense-soft)",
+                        borderColor: isIncome
+                          ? "var(--income-border)"
+                          : "var(--expense-border)",
+                        color: isIncome
+                          ? "var(--income-fg)"
+                          : "var(--expense-fg)",
+                      }}
+                    >
+                      {isIncome
+                        ? formatPoisha(delta.amountPoisha, { showPlus: true })
+                        : formatPoisha(-delta.amountPoisha)}
+                    </motion.span>
+                  );
+                })
+              ) : filteredTransactions.length > 0 ? (
+                <span
+                  className="text-xs font-semibold font-mono-tabular"
+                  style={{
+                    color:
+                      filteredNetPoisha >= 0
+                        ? "var(--income-fg)"
+                        : "var(--expense-fg)",
+                  }}
+                >
+                  Net{" "}
+                  {filteredNetPoisha >= 0
+                    ? formatPoisha(filteredNetPoisha, { showPlus: true })
+                    : formatPoisha(filteredNetPoisha)}
+                </span>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        </div>
+
         {filteredTransactions.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <div className="w-10 h-10 rounded-lg mx-auto flex items-center justify-center bg-[var(--surface-subtle)] text-[var(--text-muted)]">
@@ -272,14 +372,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </div>
         ) : (
           <div className="divide-y divide-[var(--divider-subtle)]">
-            {filteredTransactions.map((tx) => (
-              <TransactionRow
-                key={tx.id}
-                transaction={tx}
-                onEdit={onEditTransaction}
-                onDelete={onRequestDelete}
-              />
-            ))}
+            <AnimatePresence initial={false} mode="popLayout">
+              {filteredTransactions.map((tx, idx) => (
+                <TransactionRow
+                  key={tx.id}
+                  transaction={tx}
+                  index={idx}
+                  onEdit={onEditTransaction}
+                  onDelete={onRequestDelete}
+                />
+              ))}
+            </AnimatePresence>
           </div>
         )}
       </section>
