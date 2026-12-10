@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Check, Plus, X } from "lucide-react";
-import { ARTHO_LOGO_PRIMARY, GHIBLI_ONBOARDING_COTTAGE } from "../constants/assets";
+import { AlertTriangle, Check, LogOut, Plus, X } from "lucide-react";
+import { User } from "firebase/auth";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 import {
   AccountRecord,
   CurrencyCode,
@@ -13,7 +14,6 @@ import {
   LedgerTotals,
   getTodayDateIso,
   validateProfileName,
-  validateStartingBalance,
   validateTransactionInput,
 } from "../utils/finance";
 import {
@@ -70,174 +70,7 @@ const ModalShell: React.FC<ModalShellProps> = ({
   );
 };
 
-/* -------------------------------------------------------------------------- */
-/*  1. OnboardingDialog (First-Time Setup)                                    */
-/* -------------------------------------------------------------------------- */
-interface OnboardingDialogProps {
-  onComplete: (profileName: string, startingBalancePoisha: number) => void;
-  onSkip: () => void;
-  logoUrl?: string;
-}
-
-export const OnboardingDialog: React.FC<OnboardingDialogProps> = ({
-  onComplete,
-  onSkip,
-  logoUrl,
-}) => {
-  const [imgError, setImgError] = useState(false);
-  const [name, setName] = useState("");
-  const [startingBalance, setStartingBalance] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const nameErr = validateProfileName(name);
-    if (nameErr) {
-      setError(nameErr);
-      return;
-    }
-    const balRes = validateStartingBalance(startingBalance);
-    if (!balRes.valid || resInvalid(balRes.poisha)) {
-      setError(balRes.error ?? "Enter a valid opening balance in BDT.");
-      return;
-    }
-    setError(null);
-    onComplete(name.trim(), balRes.poisha!);
-  };
-
-  return (
-    <ModalShell titleId="onboarding-title" maxWidthClass="max-w-lg">
-      {/* 132px framed banner */}
-      <div className="relative h-[132px] m-3 mb-0 rounded-lg overflow-hidden bg-[#15182B]">
-        {!imgError && (
-          <img
-            src={GHIBLI_ONBOARDING_COTTAGE}
-            alt="Cozy cottage on a twilight hillside"
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="w-full h-full object-cover"
-          />
-        )}
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-[#111322]/90 via-[#111322]/35 to-transparent"
-          aria-hidden="true"
-        />
-        <div className="absolute bottom-3 left-4 right-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 bg-white p-0.5 border border-white/20 shadow-md flex items-center justify-center">
-            <img
-              src={logoUrl || ARTHO_LOGO_PRIMARY}
-              alt="Artho Logo"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain rounded-lg"
-            />
-          </div>
-          <div>
-            <h2
-              id="onboarding-title"
-              className="font-display text-lg font-bold tracking-tight text-white leading-tight"
-            >
-              Welcome to Artho
-            </h2>
-            <p className="type-meta text-white/75 mt-0.5">
-              Personal Finance · Local BDT Ledger
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        <p className="type-body text-[var(--text-muted)]">
-          Stored locally in your browser. Display name and opening BDT balance
-          are optional.
-        </p>
-
-        <div>
-          <label
-            htmlFor="setup-profile-name"
-            className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
-          >
-            Display Name (optional)
-          </label>
-          <input
-            id="setup-profile-name"
-            type="text"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-            maxLength={45}
-            placeholder="e.g. Aria"
-            className="w-full px-3.5 py-2.5 rounded-lg text-sm border text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            style={{
-              backgroundColor: "var(--input-bg)",
-              borderColor: "var(--input-border)",
-            }}
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="setup-starting-balance"
-            className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
-          >
-            Opening Starting Balance in BDT (optional)
-          </label>
-          <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular font-semibold text-[var(--text-muted)]">
-              ৳
-            </span>
-            <input
-              id="setup-starting-balance"
-              type="text"
-              inputMode="decimal"
-              value={startingBalance}
-              onChange={(e) => {
-                setStartingBalance(e.target.value);
-                setError(null);
-              }}
-              placeholder="0.00"
-              className="w-full pl-8 pr-4 py-2.5 rounded-lg text-sm font-mono-tabular border text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              style={{
-                backgroundColor: "var(--input-bg)",
-                borderColor: "var(--input-border)",
-              }}
-            />
-          </div>
-          <p className="type-meta text-[var(--text-muted)] mt-1">
-            Counted in Available Balance, excluded from Income.
-          </p>
-        </div>
-
-        {error && (
-          <p role="alert" className="text-xs font-medium text-[var(--expense-fg)]">
-            {error}
-          </p>
-        )}
-
-        <div className="flex items-center justify-end gap-2.5 pt-2">
-          <button
-            type="button"
-            onClick={onSkip}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
-          >
-            Skip for now
-          </button>
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
-          >
-            Start Using Artho
-          </button>
-        </div>
-      </form>
-    </ModalShell>
-  );
-};
-
-function resInvalid(poisha: number | undefined): boolean {
-  return poisha === undefined;
-}
+/*  Note: Full-page onboarding lives in ./FullPageOnboarding.tsx */
 
 /* -------------------------------------------------------------------------- */
 /*  2. TransactionModal (Add / Edit with Idempotency Token)                   */
@@ -894,12 +727,22 @@ interface ProfileNameModalProps {
   currentName: string;
   onSave: (name: string) => void;
   onClose: () => void;
+  authUser?: User | null;
+  signingIn?: boolean;
+  authError?: string | null;
+  onSignInWithGoogle?: () => void;
+  onSignOut?: () => void;
 }
 
 export const ProfileNameModal: React.FC<ProfileNameModalProps> = ({
   currentName,
   onSave,
   onClose,
+  authUser,
+  signingIn,
+  authError,
+  onSignInWithGoogle,
+  onSignOut,
 }) => {
   const [name, setName] = useState(currentName);
   const [error, setError] = useState<string | null>(null);
@@ -927,7 +770,7 @@ export const ProfileNameModal: React.FC<ProfileNameModalProps> = ({
             id="profile-modal-title"
             className="type-feature-title text-[var(--text-primary)]"
           >
-            Greeting Profile
+            Profile & Account
           </h2>
           <button
             type="button"
@@ -968,6 +811,59 @@ export const ProfileNameModal: React.FC<ProfileNameModalProps> = ({
             </p>
           )}
         </div>
+
+        {(onSignInWithGoogle || onSignOut) && (
+          <div className="pt-3 border-t border-[var(--divider-subtle)] space-y-2.5">
+            {authUser ? (
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {authUser.photoURL && (
+                    <img
+                      src={authUser.photoURL}
+                      alt={authUser.displayName || "Google account"}
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {authUser.displayName || "Google Account"}
+                    </p>
+                    {authUser.email && (
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">
+                        {authUser.email}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--input-border)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              onSignInWithGoogle && (
+                <GoogleSignInButton
+                  signingIn={signingIn}
+                  onClick={onSignInWithGoogle}
+                  variant="surface"
+                  className="w-full"
+                />
+              )
+            )}
+            {authError && (
+              <p role="alert" className="type-meta text-[var(--expense-fg)]">
+                {authError}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2">
           <button

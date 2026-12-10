@@ -1,4 +1,8 @@
-export type SettingsSectionId = "profile" | "appearance" | "ledger";
+export type SettingsSectionId =
+  | "account"
+  | "profile"
+  | "appearance"
+  | "ledger";
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId;
@@ -12,6 +16,11 @@ export interface SettingsSectionMeta {
  * <SettingsGroup> without altering page layout or navigation scaffolding.
  */
 export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
+  {
+    id: "account",
+    label: "Cloud Sync",
+    description: "Back up and sync your ledger across devices with Google.",
+  },
   {
     id: "profile",
     label: "Profile",

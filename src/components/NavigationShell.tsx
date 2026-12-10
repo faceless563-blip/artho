@@ -30,6 +30,8 @@ interface NavigationShellProps {
   onOpenBdtInfo: () => void;
   onOpenLedgerStatus?: () => void;
   onOpenProfileEdit: () => void;
+  userPhotoUrl?: string | null;
+  userEmail?: string | null;
   children: React.ReactNode;
 }
 
@@ -106,6 +108,8 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   onOpenAddTransaction,
   onOpenBdtInfo,
   onOpenProfileEdit,
+  userPhotoUrl,
+  userEmail,
   children,
 }) => {
   const [sidebarImgError, setSidebarImgError] = useState(false);
@@ -254,12 +258,21 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               onClick={onOpenProfileEdit}
               className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors duration-150 cursor-pointer hover:bg-white/[0.04]"
             >
-              <div
-                className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs font-semibold text-white"
-                style={{ backgroundColor: "#282F52" }}
-              >
-                {initials}
-              </div>
+              {userPhotoUrl ? (
+                <img
+                  src={userPhotoUrl}
+                  alt={profileName || "User avatar"}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full shrink-0 object-cover border border-white/15"
+                />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs font-semibold text-white"
+                  style={{ backgroundColor: "#282F52" }}
+                >
+                  {initials}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="type-label font-semibold text-white truncate">
                   {profileName.trim() || "Set profile name"}
@@ -268,7 +281,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   className="type-meta truncate"
                   style={{ color: "var(--sidebar-muted)" }}
                 >
-                  Primary Account · BDT
+                  {userEmail ? userEmail : "Primary Account · BDT"}
                 </p>
               </div>
             </button>
@@ -353,10 +366,19 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             type="button"
             onClick={onOpenProfileEdit}
             aria-label="Edit profile name"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white cursor-pointer"
+            className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-xs font-semibold text-white cursor-pointer"
             style={{ backgroundColor: "#282F52" }}
           >
-            {initials}
+            {userPhotoUrl ? (
+              <img
+                src={userPhotoUrl}
+                alt={profileName || "User avatar"}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              initials
+            )}
           </button>
         </div>
       </aside>
@@ -420,9 +442,18 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onOpenProfileEdit}
               aria-label="Edit profile name"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-semibold bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:brightness-95 cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center text-xs font-semibold bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:brightness-95 cursor-pointer shrink-0"
             >
-              {initials}
+              {userPhotoUrl ? (
+                <img
+                  src={userPhotoUrl}
+                  alt={profileName || "User avatar"}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                initials
+              )}
             </button>
           </div>
         </header>
@@ -473,9 +504,18 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
               type="button"
               onClick={onOpenProfileEdit}
               aria-label="Edit profile name"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
+              className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center text-xs font-semibold bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer"
             >
-              {initials}
+              {userPhotoUrl ? (
+                <img
+                  src={userPhotoUrl}
+                  alt={profileName || "User avatar"}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                initials
+              )}
             </button>
           </div>
         </header>

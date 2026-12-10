@@ -1,0 +1,590 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private workspace preferences and active account pointer for an authenticated ARTHO user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID owning this workspace."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Ledger schema version (3)."
+        },
+        "hasCompletedSetup": {
+          "type": "boolean",
+          "description": "Whether initial onboarding has been completed."
+        },
+        "activeAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Currently selected primary account document ID."
+        },
+        "profileName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional display name shown in dashboard greetings."
+        },
+        "darkModeEnabled": {
+          "type": "boolean",
+          "description": "Whether dark mode is active."
+        },
+        "customExpenseCategories": {
+          "type": "array",
+          "description": "User-defined expense categories (max 50 items, each up to 40 chars)."
+        },
+        "customIncomeCategories": {
+          "type": "array",
+          "description": "User-defined income categories (max 50 items, each up to 40 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "hasCompletedSetup",
+        "activeAccountId",
+        "profileName",
+        "darkModeEnabled",
+        "customExpenseCategories",
+        "customIncomeCategories",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Financial account ledger container storing currency, type, and opening balance in minor units.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "accountType": {
+          "type": "string",
+          "enum": [
+            "Bank account",
+            "Cash",
+            "Mobile wallet",
+            "Card",
+            "Savings",
+            "Other"
+          ]
+        },
+        "startingBalancePoisha": {
+          "type": "integer",
+          "description": "Non-negative opening balance in minor units."
+        },
+        "startingBalanceMinorUnits": {
+          "type": "integer",
+          "description": "Non-negative opening balance in minor units."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAtEpochMs": {
+          "type": "integer"
+        },
+        "updatedAtEpochMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "currency",
+        "accountType",
+        "startingBalancePoisha",
+        "startingBalanceMinorUnits",
+        "archived",
+        "createdAtEpochMs",
+        "updatedAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Income or expense ledger entry tied to an owner account in integer minor units.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE"]
+        },
+        "amountPoisha": {
+          "type": "integer",
+          "description": "Positive transaction amount in minor units."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAtEpochMs": {
+          "type": "integer"
+        },
+        "updatedAtEpochMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "accountId",
+        "type",
+        "amountPoisha",
+        "currency",
+        "description",
+        "category",
+        "dateIso",
+        "createdAtEpochMs",
+        "updatedAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transfer": {
+      "title": "Transfer",
+      "description": "Same-currency transfer between two user accounts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destinationAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "amountMinorUnits": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAtEpochMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "sourceAccountId",
+        "destinationAccountId",
+        "currency",
+        "amountMinorUnits",
+        "dateIso",
+        "createdAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CurrencyExchange": {
+      "title": "CurrencyExchange",
+      "description": "Cross-currency conversion record between two user accounts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destinationAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceCurrency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "destinationCurrency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "sourceAmountMinorUnits": {
+          "type": "integer"
+        },
+        "destinationAmountMinorUnits": {
+          "type": "integer"
+        },
+        "exchangeRate": {
+          "type": "number"
+        },
+        "feeMinorUnits": {
+          "type": "integer"
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAtEpochMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "sourceAccountId",
+        "destinationAccountId",
+        "sourceCurrency",
+        "destinationCurrency",
+        "sourceAmountMinorUnits",
+        "destinationAmountMinorUnits",
+        "exchangeRate",
+        "dateIso",
+        "createdAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Savings goal jar reserving allocated minor units from available balance.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetMinorUnits": {
+          "type": "integer"
+        },
+        "allocatedMinorUnits": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "EUR"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "targetDateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "completed"]
+        },
+        "createdAtEpochMs": {
+          "type": "integer"
+        },
+        "updatedAtEpochMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "targetMinorUnits",
+        "allocatedMinorUnits",
+        "currency",
+        "category",
+        "status",
+        "createdAtEpochMs",
+        "updatedAtEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GoalHistoryEvent": {
+      "title": "GoalHistoryEvent",
+      "description": "Immutable activity audit log entry for savings goal allocations and lifecycle events.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "ALLOCATED",
+            "WITHDRAWN",
+            "EDITED",
+            "PAUSED",
+            "RESUMED",
+            "COMPLETED",
+            "DELETED"
+          ]
+        },
+        "amountPoisha": {
+          "type": "integer"
+        },
+        "timestampEpochMs": {
+          "type": "integer"
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "goalId",
+        "goalName",
+        "actionType",
+        "timestampEpochMs",
+        "dateIso",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspace"
+      },
+      "description": "Owner-only workspace preferences and active account reference."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/Account"
+      },
+      "description": "Financial accounts owned by the user."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "Income and expense transactions owned by the user."
+    },
+    "/users/{userId}/transfers/{transferId}": {
+      "schema": {
+        "$ref": "#/entities/Transfer"
+      },
+      "description": "Same-currency transfers between accounts owned by the user."
+    },
+    "/users/{userId}/currencyExchanges/{exchangeId}": {
+      "schema": {
+        "$ref": "#/entities/CurrencyExchange"
+      },
+      "description": "Multi-currency exchanges between accounts owned by the user."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": {
+        "$ref": "#/entities/SavingsGoal"
+      },
+      "description": "Savings goals owned by the user."
+    },
+    "/users/{userId}/goalHistory/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/GoalHistoryEvent"
+      },
+      "description": "Append-only savings goal audit events owned by the user."
+    }
+  }
+}

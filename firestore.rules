@@ -1,0 +1,695 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ========================================================================
+    // PRIMITIVES & HARDENED HELPERS
+    // ========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val in ['BDT', 'USD', 'EUR'];
+    }
+
+    function isValidCategoryList(listVal) {
+      return listVal is list
+        && listVal.size() <= 50
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 40));
+    }
+
+    // ========================================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // ========================================================================
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'schemaVersion',
+          'hasCompletedSetup',
+          'activeAccountId',
+          'profileName',
+          'darkModeEnabled',
+          'customExpenseCategories',
+          'customIncomeCategories',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'schemaVersion',
+          'hasCompletedSetup',
+          'activeAccountId',
+          'profileName',
+          'darkModeEnabled',
+          'customExpenseCategories',
+          'customIncomeCategories',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.schemaVersion == 3
+        && data.hasCompletedSetup is bool
+        && isValidId(data.activeAccountId)
+        && data.profileName is string && data.profileName.size() <= 40
+        && data.darkModeEnabled is bool
+        && isValidCategoryList(data.customExpenseCategories)
+        && isValidCategoryList(data.customIncomeCategories)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccount(data, userId, accountId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'currency',
+          'accountType',
+          'startingBalancePoisha',
+          'startingBalanceMinorUnits',
+          'archived',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'currency',
+          'accountType',
+          'startingBalancePoisha',
+          'startingBalanceMinorUnits',
+          'description',
+          'archived',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == accountId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidCurrency(data.currency)
+        && data.accountType is string
+        && data.accountType in ['Bank account', 'Cash', 'Mobile wallet', 'Card', 'Savings', 'Other']
+        && data.startingBalancePoisha is int && data.startingBalancePoisha >= 0
+        && data.startingBalanceMinorUnits is int && data.startingBalanceMinorUnits >= 0
+        && data.startingBalancePoisha == data.startingBalanceMinorUnits
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && data.archived is bool
+        && data.createdAtEpochMs is int && data.createdAtEpochMs >= 0
+        && data.updatedAtEpochMs is int && data.updatedAtEpochMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, transactionId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'accountId',
+          'type',
+          'amountPoisha',
+          'currency',
+          'description',
+          'category',
+          'dateIso',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'accountId',
+          'type',
+          'amountPoisha',
+          'currency',
+          'description',
+          'category',
+          'dateIso',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == transactionId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.accountId)
+        && data.type is string && data.type in ['INCOME', 'EXPENSE']
+        && data.amountPoisha is int && data.amountPoisha > 0
+        && isValidCurrency(data.currency)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && isValidDateIso(data.dateIso)
+        && data.createdAtEpochMs is int && data.createdAtEpochMs >= 0
+        && data.updatedAtEpochMs is int && data.updatedAtEpochMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransfer(data, userId, transferId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'sourceAccountId',
+          'destinationAccountId',
+          'currency',
+          'amountMinorUnits',
+          'dateIso',
+          'createdAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'sourceAccountId',
+          'destinationAccountId',
+          'currency',
+          'amountMinorUnits',
+          'description',
+          'dateIso',
+          'createdAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == transferId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.sourceAccountId)
+        && isValidId(data.destinationAccountId)
+        && data.sourceAccountId != data.destinationAccountId
+        && isValidCurrency(data.currency)
+        && data.amountMinorUnits is int && data.amountMinorUnits > 0
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && isValidDateIso(data.dateIso)
+        && data.createdAtEpochMs is int && data.createdAtEpochMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCurrencyExchange(data, userId, exchangeId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'sourceAccountId',
+          'destinationAccountId',
+          'sourceCurrency',
+          'destinationCurrency',
+          'sourceAmountMinorUnits',
+          'destinationAmountMinorUnits',
+          'exchangeRate',
+          'dateIso',
+          'createdAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'sourceAccountId',
+          'destinationAccountId',
+          'sourceCurrency',
+          'destinationCurrency',
+          'sourceAmountMinorUnits',
+          'destinationAmountMinorUnits',
+          'exchangeRate',
+          'feeMinorUnits',
+          'dateIso',
+          'createdAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == exchangeId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.sourceAccountId)
+        && isValidId(data.destinationAccountId)
+        && data.sourceAccountId != data.destinationAccountId
+        && isValidCurrency(data.sourceCurrency)
+        && isValidCurrency(data.destinationCurrency)
+        && data.sourceAmountMinorUnits is int && data.sourceAmountMinorUnits > 0
+        && data.destinationAmountMinorUnits is int && data.destinationAmountMinorUnits > 0
+        && data.exchangeRate is number && data.exchangeRate > 0
+        && (!('feeMinorUnits' in data) || (data.feeMinorUnits is int && data.feeMinorUnits >= 0))
+        && isValidDateIso(data.dateIso)
+        && data.createdAtEpochMs is int && data.createdAtEpochMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data, userId, goalId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'targetMinorUnits',
+          'allocatedMinorUnits',
+          'currency',
+          'category',
+          'status',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'accountId',
+          'name',
+          'targetMinorUnits',
+          'allocatedMinorUnits',
+          'currency',
+          'category',
+          'description',
+          'targetDateIso',
+          'status',
+          'createdAtEpochMs',
+          'updatedAtEpochMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == goalId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('accountId' in data) || isValidId(data.accountId))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.targetMinorUnits is int && data.targetMinorUnits > 0
+        && data.allocatedMinorUnits is int && data.allocatedMinorUnits >= 0
+        && isValidCurrency(data.currency)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && (!('targetDateIso' in data) || isValidDateIso(data.targetDateIso))
+        && data.status is string && data.status in ['active', 'paused', 'completed']
+        && data.createdAtEpochMs is int && data.createdAtEpochMs >= 0
+        && data.updatedAtEpochMs is int && data.updatedAtEpochMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoalHistoryEvent(data, userId, eventId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'goalId',
+          'goalName',
+          'actionType',
+          'timestampEpochMs',
+          'dateIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'goalId',
+          'goalName',
+          'actionType',
+          'amountPoisha',
+          'timestampEpochMs',
+          'dateIso',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == eventId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.goalId)
+        && data.goalName is string && data.goalName.size() >= 1 && data.goalName.size() <= 80
+        && data.actionType is string
+        && data.actionType in ['CREATED', 'ALLOCATED', 'WITHDRAWN', 'EDITED', 'PAUSED', 'RESUMED', 'COMPLETED', 'DELETED']
+        && (!('amountPoisha' in data) || (data.amountPoisha is int && data.amountPoisha >= 0))
+        && data.timestampEpochMs is int && data.timestampEpochMs >= 0
+        && isValidDateIso(data.dateIso)
+        && data.createdAt is timestamp;
+    }
+
+    // ========================================================================
+    // USER WORKSPACE & SUBCOLLECTIONS
+    // ========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().activeAccountId));
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().activeAccountId))
+        && (
+          // Action: Update workspace profile, theme, setup state, active account, or custom categories
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hasCompletedSetup',
+            'activeAccountId',
+            'profileName',
+            'darkModeEnabled',
+            'customExpenseCategories',
+            'customIncomeCategories',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Accounts
+      // ----------------------------------------------------------------------
+      match /accounts/{accountId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isValidAccount(incoming(), userId, accountId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isValidAccount(incoming(), userId, accountId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtEpochMs == existing().createdAtEpochMs
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && (
+            // Action: Update starting balance on primary/existing account
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'startingBalancePoisha',
+              'startingBalanceMinorUnits',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+            ||
+            // Action: Archive or restore account
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'archived',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+            ||
+            // Action: Rename or update metadata
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'accountType',
+              'description',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Transactions
+      // ----------------------------------------------------------------------
+      match /transactions/{transactionId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().accountId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtEpochMs == existing().createdAtEpochMs
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().accountId))
+          && (
+            // Action: Edit transaction fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountId',
+              'currency',
+              'type',
+              'amountPoisha',
+              'description',
+              'category',
+              'dateIso',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Transfers
+      // ----------------------------------------------------------------------
+      match /transfers/{transferId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transferId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transferId)
+          && isValidTransfer(incoming(), userId, transferId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().sourceAccountId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().destinationAccountId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transferId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Currency Exchanges
+      // ----------------------------------------------------------------------
+      match /currencyExchanges/{exchangeId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(exchangeId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(exchangeId)
+          && isValidCurrencyExchange(incoming(), userId, exchangeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().sourceAccountId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(incoming().destinationAccountId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(exchangeId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Savings Goals
+      // ----------------------------------------------------------------------
+      match /goals/{goalId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingsGoal(incoming(), userId, goalId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingsGoal(incoming(), userId, goalId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtEpochMs == existing().createdAtEpochMs
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && (
+            // Action: Edit goal details & target
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'targetMinorUnits',
+              'category',
+              'targetDateIso',
+              'description',
+              'status',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+            ||
+            // Action: Allocate or withdraw reserved money
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'allocatedMinorUnits',
+              'status',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+            ||
+            // Action: Pause, resume, or complete goal
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAtEpochMs',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: Goal Activity History (Append-Only Audit Log)
+      // ----------------------------------------------------------------------
+      match /goalHistory/{eventId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidGoalHistoryEvent(incoming(), userId, eventId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

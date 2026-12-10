@@ -1,21 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { AccountsView } from "./components/AccountsView";
 import { AnalyticsView } from "./components/AnalyticsView";
 import { DashboardView } from "./components/DashboardView";
+import { FullPageOnboarding } from "./components/FullPageOnboarding";
 import { GoalsView } from "./components/GoalsView";
 import {
   BdtInfoModal,
   CorruptRecoveryDialog,
   DeleteConfirmDialog,
   LedgerStatusModal,
-  OnboardingDialog,
   ProfileNameModal,
   TransactionModal,
 } from "./components/Modals";
 import { NavigationShell } from "./components/NavigationShell";
+import { OneTimeSignInModal } from "./components/OneTimeSignInModal";
 import { SettingsView } from "./components/SettingsView";
 import { TransactionsView } from "./components/TransactionsView";
+import { useFirebase } from "./contexts/FirebaseContext";
+import {
+  cloudCompleteOnboarding,
+  cloudCreateAccount,
+  cloudCreateGoal,
+  cloudDeleteGoal,
+  cloudDeleteTransaction,
+  cloudEditGoal,
+  cloudRecordExchange,
+  cloudRecordTransfer,
+  cloudSaveStartingBalance,
+  cloudSaveTransaction,
+  cloudToggleArchiveAccount,
+  cloudUpdateGoalAllocation,
+  cloudUpdateGoalStatus,
+  cloudUpdateWorkspace,
+  ensureUserWorkspaceBootstrapped,
+  subscribeToCloudLedger,
+} from "./services/firestoreLedger";
 import {
   AccountRecord,
   AccountType,
@@ -59,6 +79,11 @@ import {
   loadLedger,
   saveLedger,
 } from "./utils/storage";
+import {
+  markSignInPromptSeen,
+  readHasSeenSignInPrompt,
+  resolveInitialEntrySurface,
+} from "./utils/entryGate";
 
 export default function App() {
   const initialBoot = useMemo(() => {
@@ -81,6 +106,13 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     !initialBoot.ledger.hasCompletedSetup && !autostartBypass,
   );
+  const [hasSeenSignInPrompt, setHasSeenSignInPrompt] = useState<boolean>(() => {
+    const storage =
+      typeof window !== "undefined" ? window.localStorage : null;
+    return readHasSeenSignInPrompt(storage);
+  });
+  const [showOneTimeSignInNudge, setShowOneTimeSignInNudge] = useState(false);
+  const evaluatedEntryNudgeRef = useRef(false);
 
   const [activeView, setActiveView] = useState<AppView>("dashboard");
   const currentCalendarMonth = useMemo(() => getCurrentYearMonth(), []);
@@ -127,6 +159,104 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
 
   const submissionGuardRef = useRef(new SubmissionGuard());
+  const {
+    user,
+    authReady,
+    signingIn,
+    authError,
+    signInWithGoogle,
+    signOutAccount,
+  } = useFirebase();
+  const [cloudFatalError, setCloudFatalError] = useState<Error | null>(null);
+  const ledgerRef = useRef<LedgerStorageSchema>(ledger);
+  ledgerRef.current = ledger;
+
+  if (cloudFatalError) {
+    throw cloudFatalError;
+  }
+
+  const runCloudTask = useCallback((task: Promise<void>) => {
+    void task.catch((err) => {
+      setCloudFatalError(err instanceof Error ? err : new Error(String(err)));
+    });
+  }, []);
+
+  // Auth Readiness Gate: attach Firestore bootstrap & live listeners ONLY when authenticated
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!authReady || !uid) return;
+
+    let disposed = false;
+    let unsubscribeCloud: (() => void) | null = null;
+
+    void ensureUserWorkspaceBootstrapped(
+      uid,
+      ledgerRef.current,
+      user.displayName,
+    )
+      .then(() => {
+        if (disposed) return;
+        unsubscribeCloud = subscribeToCloudLedger(
+          uid,
+          (cloudLedger) => {
+            if (disposed) return;
+            setLedger((prev) => ({
+              ...cloudLedger,
+              activeLogoUrl: prev.activeLogoUrl,
+            }));
+            if (cloudLedger.hasCompletedSetup) {
+              setShowOnboarding(false);
+            }
+          },
+          (err) => {
+            if (!disposed) {
+              setCloudFatalError(err);
+            }
+          },
+        );
+      })
+      .catch((err) => {
+        if (!disposed) {
+          setCloudFatalError(
+            err instanceof Error ? err : new Error(String(err)),
+          );
+        }
+      });
+
+    return () => {
+      disposed = true;
+      if (unsubscribeCloud) {
+        unsubscribeCloud();
+      }
+    };
+  }, [authReady, user?.uid, user?.displayName]);
+
+  // Evaluate existing-user one-time Google Sign-In pop-up once Firebase auth settles
+  useEffect(() => {
+    if (!authReady) return;
+    if (user) {
+      setShowOneTimeSignInNudge(false);
+      evaluatedEntryNudgeRef.current = true;
+      return;
+    }
+    if (evaluatedEntryNudgeRef.current) return;
+    evaluatedEntryNudgeRef.current = true;
+
+    const surface = resolveInitialEntrySurface({
+      authReady,
+      hasSignedInUser: Boolean(user),
+      hasCompletedSetup: ledgerRef.current.hasCompletedSetup,
+      hasSeenSignInPrompt,
+      autostartBypass,
+    });
+    if (surface === "signin_nudge") {
+      const storage =
+        typeof window !== "undefined" ? window.localStorage : null;
+      markSignInPromptSeen(storage);
+      setHasSeenSignInPrompt(true);
+      setShowOneTimeSignInNudge(true);
+    }
+  }, [authReady, user, hasSeenSignInPrompt, autostartBypass]);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -270,6 +400,8 @@ export default function App() {
     profileName: string,
     newStartingPoisha: number,
   ) => {
+    const nowMs = Date.now();
+    const primaryAccId = ledger.accounts[0]?.id ?? "acc_primary_bdt";
     setLedger((prev) => ({
       ...prev,
       hasCompletedSetup: true,
@@ -280,23 +412,52 @@ export default function App() {
               ...acc,
               startingBalancePoisha: newStartingPoisha,
               startingBalanceMinorUnits: newStartingPoisha,
+              updatedAtEpochMs: nowMs,
             }
           : acc,
       ),
     }));
     setShowOnboarding(false);
+    setShowOneTimeSignInNudge(false);
+    markSignInPromptSeen(typeof window !== "undefined" ? window.localStorage : null);
+    setHasSeenSignInPrompt(true);
+    if (user?.uid) {
+      runCloudTask(
+        cloudCompleteOnboarding(
+          user.uid,
+          profileName,
+          primaryAccId,
+          newStartingPoisha,
+          nowMs,
+        ),
+      );
+    }
   };
 
   const handleSkipOnboarding = () => {
     setLedger((prev) => ({ ...prev, hasCompletedSetup: true }));
     setShowOnboarding(false);
+    setShowOneTimeSignInNudge(false);
+    markSignInPromptSeen(typeof window !== "undefined" ? window.localStorage : null);
+    setHasSeenSignInPrompt(true);
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateWorkspace(user.uid, { hasCompletedSetup: true }),
+      );
+    }
   };
 
   const handleToggleDarkMode = () => {
+    const nextDark = !ledger.darkModeEnabled;
     setLedger((prev) => ({
       ...prev,
-      darkModeEnabled: !prev.darkModeEnabled,
+      darkModeEnabled: nextDark,
     }));
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateWorkspace(user.uid, { darkModeEnabled: nextDark }),
+      );
+    }
   };
 
   const handleSaveProfileName = (name: string) => {
@@ -304,9 +465,14 @@ export default function App() {
       ...prev,
       profileName: name,
     }));
+    if (user?.uid) {
+      runCloudTask(cloudUpdateWorkspace(user.uid, { profileName: name }));
+    }
   };
 
   const handleSaveStartingBalance = (poisha: number) => {
+    const nowMs = Date.now();
+    const primaryAccId = ledger.accounts[0]?.id ?? "acc_primary_bdt";
     setLedger((prev) => ({
       ...prev,
       accounts: prev.accounts.map((acc, idx) =>
@@ -315,10 +481,16 @@ export default function App() {
               ...acc,
               startingBalancePoisha: poisha,
               startingBalanceMinorUnits: poisha,
+              updatedAtEpochMs: nowMs,
             }
           : acc,
       ),
     }));
+    if (user?.uid) {
+      runCloudTask(
+        cloudSaveStartingBalance(user.uid, primaryAccId, poisha, nowMs),
+      );
+    }
   };
 
   const handleOpenAdd = (defaultType: TransactionType = "EXPENSE") => {
@@ -355,51 +527,48 @@ export default function App() {
     }
 
     const nowMs = Date.now();
+    let nextCustomExpenses = ledger.customExpenseCategories;
+    let nextCustomIncomes = ledger.customIncomeCategories;
 
-    setLedger((prev) => {
-      let nextCustomExpenses = prev.customExpenseCategories;
-      let nextCustomIncomes = prev.customIncomeCategories;
+    if (
+      payload.type === "EXPENSE" &&
+      !DEFAULT_EXPENSE_CATEGORIES.includes(payload.category) &&
+      !ledger.customExpenseCategories.includes(payload.category)
+    ) {
+      nextCustomExpenses = [
+        ...ledger.customExpenseCategories,
+        payload.category,
+      ];
+    }
 
-      if (
-        payload.type === "EXPENSE" &&
-        !DEFAULT_EXPENSE_CATEGORIES.includes(payload.category) &&
-        !prev.customExpenseCategories.includes(payload.category)
-      ) {
-        nextCustomExpenses = [
-          ...prev.customExpenseCategories,
-          payload.category,
-        ];
-      }
+    if (
+      payload.type === "INCOME" &&
+      !DEFAULT_INCOME_CATEGORIES.includes(payload.category) &&
+      !ledger.customIncomeCategories.includes(payload.category)
+    ) {
+      nextCustomIncomes = [...ledger.customIncomeCategories, payload.category];
+    }
 
-      if (
-        payload.type === "INCOME" &&
-        !DEFAULT_INCOME_CATEGORIES.includes(payload.category) &&
-        !prev.customIncomeCategories.includes(payload.category)
-      ) {
-        nextCustomIncomes = [...prev.customIncomeCategories, payload.category];
-      }
+    const isEdit = Boolean(payload.id);
+    const existingTx = payload.id
+      ? ledger.transactions.find((t) => t.id === payload.id)
+      : undefined;
 
-      let nextTransactions: TransactionRecord[];
-      if (payload.id) {
-        nextTransactions = prev.transactions.map((t) =>
-          t.id === payload.id
-            ? {
-                ...t,
-                accountId: payload.accountId,
-                currency: payload.currency,
-                type: payload.type,
-                amountPoisha: payload.amountPoisha,
-                description: payload.description,
-                category: payload.category,
-                dateIso: payload.dateIso,
-                updatedAtEpochMs: nowMs,
-              }
-            : t,
-        );
-      } else {
-        const created: TransactionRecord = {
+    const savedTx: TransactionRecord = existingTx
+      ? {
+          ...existingTx,
+          accountId: payload.accountId,
+          currency: payload.currency,
+          type: payload.type,
+          amountPoisha: payload.amountPoisha,
+          description: payload.description,
+          category: payload.category,
+          dateIso: payload.dateIso,
+          updatedAtEpochMs: nowMs,
+        }
+      : {
           id: generateId("tx"),
-          accountId: payload.accountId || prev.activeAccountId,
+          accountId: payload.accountId || ledger.activeAccountId,
           type: payload.type,
           amountPoisha: payload.amountPoisha,
           currency: payload.currency || "BDT",
@@ -409,19 +578,38 @@ export default function App() {
           createdAtEpochMs: nowMs,
           updatedAtEpochMs: nowMs,
         };
-        nextTransactions = [created, ...prev.transactions];
-      }
 
-      return {
-        ...prev,
-        hasCompletedSetup: true,
-        transactions: nextTransactions,
-        customExpenseCategories: nextCustomExpenses,
-        customIncomeCategories: nextCustomIncomes,
-      };
-    });
+    setLedger((prev) => ({
+      ...prev,
+      hasCompletedSetup: true,
+      transactions: isEdit
+        ? prev.transactions.map((t) => (t.id === savedTx.id ? savedTx : t))
+        : [savedTx, ...prev.transactions],
+      customExpenseCategories: nextCustomExpenses,
+      customIncomeCategories: nextCustomIncomes,
+    }));
 
     setTxModalState((prev) => ({ ...prev, open: false }));
+
+    if (user?.uid) {
+      const workspacePatch: Partial<{
+        hasCompletedSetup: boolean;
+        customExpenseCategories: string[];
+        customIncomeCategories: string[];
+      }> = {};
+      if (!ledger.hasCompletedSetup) {
+        workspacePatch.hasCompletedSetup = true;
+      }
+      if (nextCustomExpenses !== ledger.customExpenseCategories) {
+        workspacePatch.customExpenseCategories = nextCustomExpenses;
+      }
+      if (nextCustomIncomes !== ledger.customIncomeCategories) {
+        workspacePatch.customIncomeCategories = nextCustomIncomes;
+      }
+      runCloudTask(
+        cloudSaveTransaction(user.uid, savedTx, isEdit, workspacePatch),
+      );
+    }
   };
 
   const handleConfirmDelete = () => {
@@ -432,31 +620,29 @@ export default function App() {
       transactions: prev.transactions.filter((t) => t.id !== targetId),
     }));
     setDeleteTarget(null);
+    if (user?.uid) {
+      runCloudTask(cloudDeleteTransaction(user.uid, targetId));
+    }
   };
 
   // ============================================================================
   // SAVINGS GOALS HANDLERS (Stage 2)
   // ============================================================================
-  const recordGoalHistory = (
+  const buildGoalHistoryEvent = (
     goalId: string,
     goalName: string,
     actionType: GoalHistoryEvent["actionType"],
     amountPoisha?: number,
-  ) => {
-    const event: GoalHistoryEvent = {
-      id: generateId("hist"),
-      goalId,
-      goalName,
-      actionType,
-      amountPoisha,
-      timestampEpochMs: Date.now(),
-      dateIso: getTodayDateIso(),
-    };
-    setLedger((prev) => ({
-      ...prev,
-      goalHistory: [event, ...(prev.goalHistory ?? [])],
-    }));
-  };
+    nowMs: number = Date.now(),
+  ): GoalHistoryEvent => ({
+    id: generateId("hist"),
+    goalId,
+    goalName,
+    actionType,
+    amountPoisha,
+    timestampEpochMs: nowMs,
+    dateIso: getTodayDateIso(),
+  });
 
   const handleCreateGoal = (payload: {
     name: string;
@@ -479,13 +665,23 @@ export default function App() {
       createdAtEpochMs: nowMs,
       updatedAtEpochMs: nowMs,
     };
+    const event = buildGoalHistoryEvent(
+      newGoal.id,
+      newGoal.name,
+      "CREATED",
+      newGoal.targetMinorUnits,
+      nowMs,
+    );
 
     setLedger((prev) => ({
       ...prev,
       goals: [...prev.goals, newGoal],
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
 
-    recordGoalHistory(newGoal.id, newGoal.name, "CREATED", newGoal.targetMinorUnits);
+    if (user?.uid) {
+      runCloudTask(cloudCreateGoal(user.uid, newGoal, event));
+    }
   };
 
   const handleEditGoal = (payload: {
@@ -496,147 +692,230 @@ export default function App() {
     targetDateIso?: string;
     description?: string;
   }) => {
+    const existingGoal = ledger.goals.find((g) => g.id === payload.id);
+    if (!existingGoal) return;
     const nowMs = Date.now();
-    let goalName = payload.name;
+    const updatedStatus: GoalStatus =
+      existingGoal.status === "completed" &&
+      payload.targetMinorUnits > existingGoal.allocatedMinorUnits
+        ? "active"
+        : existingGoal.status;
+    const updatedGoal: SavingsGoalStub = {
+      ...existingGoal,
+      name: payload.name.trim(),
+      targetMinorUnits: payload.targetMinorUnits,
+      category: payload.category,
+      targetDateIso: payload.targetDateIso,
+      description: payload.description,
+      status: updatedStatus,
+      updatedAtEpochMs: nowMs,
+    };
+    const event = buildGoalHistoryEvent(
+      updatedGoal.id,
+      updatedGoal.name,
+      "EDITED",
+      undefined,
+      nowMs,
+    );
+
     setLedger((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id === payload.id) {
-          goalName = payload.name;
-          const updatedStatus =
-            g.status === "completed" && payload.targetMinorUnits > g.allocatedMinorUnits
-              ? "active"
-              : g.status;
-          return {
-            ...g,
-            name: payload.name.trim(),
-            targetMinorUnits: payload.targetMinorUnits,
-            category: payload.category,
-            targetDateIso: payload.targetDateIso,
-            description: payload.description,
-            status: updatedStatus,
-            updatedAtEpochMs: nowMs,
-          };
-        }
-        return g;
-      }),
+      goals: prev.goals.map((g) => (g.id === payload.id ? updatedGoal : g)),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
-    recordGoalHistory(payload.id, goalName, "EDITED");
+
+    if (user?.uid) {
+      runCloudTask(cloudEditGoal(user.uid, updatedGoal, event));
+    }
   };
 
   const handleAllocateGoal = (goalId: string, amountPoisha: number) => {
     if (amountPoisha <= 0) return;
     if (amountPoisha > ledgerTotals.availableBalancePoisha) return;
+    const existingGoal = ledger.goals.find((g) => g.id === goalId);
+    if (!existingGoal) return;
 
-    let targetGoalName = "";
+    const nowMs = Date.now();
+    const nextAlloc = existingGoal.allocatedMinorUnits + amountPoisha;
+    const nextStatus: GoalStatus =
+      nextAlloc >= existingGoal.targetMinorUnits
+        ? "completed"
+        : existingGoal.status;
+
+    const event = buildGoalHistoryEvent(
+      goalId,
+      existingGoal.name || "Goal",
+      "ALLOCATED",
+      amountPoisha,
+      nowMs,
+    );
+
     setLedger((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id === goalId) {
-          targetGoalName = g.name;
-          const nextAlloc = g.allocatedMinorUnits + amountPoisha;
-          const isNowComplete = nextAlloc >= g.targetMinorUnits;
-          return {
-            ...g,
-            allocatedMinorUnits: nextAlloc,
-            status: isNowComplete ? "completed" : g.status,
-            updatedAtEpochMs: Date.now(),
-          };
-        }
-        return g;
-      }),
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              allocatedMinorUnits: nextAlloc,
+              status: nextStatus,
+              updatedAtEpochMs: nowMs,
+            }
+          : g,
+      ),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
 
-    recordGoalHistory(goalId, targetGoalName || "Goal", "ALLOCATED", amountPoisha);
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateGoalAllocation(
+          user.uid,
+          goalId,
+          nextAlloc,
+          nextStatus,
+          nowMs,
+          event,
+        ),
+      );
+    }
   };
 
   const handleWithdrawGoal = (goalId: string, amountPoisha: number) => {
     if (amountPoisha <= 0) return;
-    let targetGoalName = "";
+    const existingGoal = ledger.goals.find((g) => g.id === goalId);
+    if (!existingGoal) return;
+
+    const nowMs = Date.now();
+    const nextAlloc = Math.max(0, existingGoal.allocatedMinorUnits - amountPoisha);
+    const nextStatus: GoalStatus =
+      existingGoal.status === "completed" &&
+      nextAlloc < existingGoal.targetMinorUnits
+        ? "active"
+        : existingGoal.status;
+
+    const event = buildGoalHistoryEvent(
+      goalId,
+      existingGoal.name || "Goal",
+      "WITHDRAWN",
+      amountPoisha,
+      nowMs,
+    );
+
     setLedger((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id === goalId) {
-          targetGoalName = g.name;
-          const nextAlloc = Math.max(0, g.allocatedMinorUnits - amountPoisha);
-          const wasCompleted = g.status === "completed";
-          const nextStatus = wasCompleted && nextAlloc < g.targetMinorUnits ? "active" : g.status;
-          return {
-            ...g,
-            allocatedMinorUnits: nextAlloc,
-            status: nextStatus,
-            updatedAtEpochMs: Date.now(),
-          };
-        }
-        return g;
-      }),
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              allocatedMinorUnits: nextAlloc,
+              status: nextStatus,
+              updatedAtEpochMs: nowMs,
+            }
+          : g,
+      ),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
 
-    recordGoalHistory(goalId, targetGoalName || "Goal", "WITHDRAWN", amountPoisha);
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateGoalAllocation(
+          user.uid,
+          goalId,
+          nextAlloc,
+          nextStatus,
+          nowMs,
+          event,
+        ),
+      );
+    }
   };
 
   const handleTogglePauseGoal = (goalId: string) => {
-    let targetGoalName = "";
-    let toggledAction: GoalHistoryEvent["actionType"] = "PAUSED";
+    const existingGoal = ledger.goals.find((g) => g.id === goalId);
+    if (!existingGoal) return;
+    if (existingGoal.status !== "active" && existingGoal.status !== "paused") {
+      return;
+    }
+
+    const nowMs = Date.now();
+    const nextStatus: GoalStatus =
+      existingGoal.status === "active" ? "paused" : "active";
+    const toggledAction: GoalHistoryEvent["actionType"] =
+      existingGoal.status === "active" ? "PAUSED" : "RESUMED";
+    const event = buildGoalHistoryEvent(
+      goalId,
+      existingGoal.name || "Goal",
+      toggledAction,
+      undefined,
+      nowMs,
+    );
+
     setLedger((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id === goalId) {
-          targetGoalName = g.name;
-          if (g.status === "active") {
-            toggledAction = "PAUSED";
-            return {
-              ...g,
-              status: "paused" as GoalStatus,
-              updatedAtEpochMs: Date.now(),
-            };
-          } else if (g.status === "paused") {
-            toggledAction = "RESUMED";
-            return {
-              ...g,
-              status: "active" as GoalStatus,
-              updatedAtEpochMs: Date.now(),
-            };
-          }
-        }
-        return g;
-      }),
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? { ...g, status: nextStatus, updatedAtEpochMs: nowMs }
+          : g,
+      ),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
-    recordGoalHistory(goalId, targetGoalName || "Goal", toggledAction);
+
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateGoalStatus(user.uid, goalId, nextStatus, nowMs, event),
+      );
+    }
   };
 
   const handleCompleteGoal = (goalId: string) => {
-    let targetGoalName = "";
+    const existingGoal = ledger.goals.find((g) => g.id === goalId);
+    if (!existingGoal) return;
+
+    const nowMs = Date.now();
+    const event = buildGoalHistoryEvent(
+      goalId,
+      existingGoal.name || "Goal",
+      "COMPLETED",
+      undefined,
+      nowMs,
+    );
+
     setLedger((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id === goalId) {
-          targetGoalName = g.name;
-          return {
-            ...g,
-            status: "completed",
-            updatedAtEpochMs: Date.now(),
-          };
-        }
-        return g;
-      }),
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? { ...g, status: "completed", updatedAtEpochMs: nowMs }
+          : g,
+      ),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
     }));
-    recordGoalHistory(goalId, targetGoalName || "Goal", "COMPLETED");
+
+    if (user?.uid) {
+      runCloudTask(
+        cloudUpdateGoalStatus(user.uid, goalId, "completed", nowMs, event),
+      );
+    }
   };
 
   const handleDeleteGoal = (goalId: string) => {
-    let targetGoalName = "";
-    setLedger((prev) => {
-      const target = prev.goals.find((g) => g.id === goalId);
-      if (target) {
-        targetGoalName = target.name;
-      }
-      return {
-        ...prev,
-        goals: prev.goals.filter((g) => g.id !== goalId),
-      };
-    });
-    recordGoalHistory(goalId, targetGoalName || "Goal", "DELETED");
+    const existingGoal = ledger.goals.find((g) => g.id === goalId);
+    const nowMs = Date.now();
+    const event = buildGoalHistoryEvent(
+      goalId,
+      existingGoal?.name || "Goal",
+      "DELETED",
+      undefined,
+      nowMs,
+    );
+
+    setLedger((prev) => ({
+      ...prev,
+      goals: prev.goals.filter((g) => g.id !== goalId),
+      goalHistory: [event, ...(prev.goalHistory ?? [])],
+    }));
+
+    if (user?.uid) {
+      runCloudTask(cloudDeleteGoal(user.uid, goalId, event));
+    }
   };
 
   // ============================================================================
@@ -662,31 +941,49 @@ export default function App() {
       createdAtEpochMs: nowMs,
       updatedAtEpochMs: nowMs,
     };
+    const markSetupComplete = !ledger.hasCompletedSetup;
     setLedger((prev) => ({
       ...prev,
       hasCompletedSetup: true,
       accounts: [...prev.accounts, newAcc],
     }));
+    if (user?.uid) {
+      runCloudTask(cloudCreateAccount(user.uid, newAcc, markSetupComplete));
+    }
   };
 
   const handleToggleArchiveAccount = (accountId: string) => {
-    setLedger((prev) => {
-      const nextAccounts = prev.accounts.map((acc) =>
-        acc.id === accountId
-          ? { ...acc, archived: !acc.archived, updatedAtEpochMs: Date.now() }
-          : acc,
+    const target = ledger.accounts.find((acc) => acc.id === accountId);
+    if (!target) return;
+    const nowMs = Date.now();
+    const nextArchived = !target.archived;
+    const nextAccounts = ledger.accounts.map((acc) =>
+      acc.id === accountId
+        ? { ...acc, archived: nextArchived, updatedAtEpochMs: nowMs }
+        : acc,
+    );
+    const activeList = nextAccounts.filter((a) => !a.archived);
+    const nextActiveId = activeList.some((a) => a.id === ledger.activeAccountId)
+      ? ledger.activeAccountId
+      : (activeList[0]?.id ?? ledger.activeAccountId);
+
+    setLedger((prev) => ({
+      ...prev,
+      activeAccountId: nextActiveId,
+      accounts: nextAccounts,
+    }));
+
+    if (user?.uid) {
+      runCloudTask(
+        cloudToggleArchiveAccount(
+          user.uid,
+          accountId,
+          nextArchived,
+          nowMs,
+          nextActiveId !== ledger.activeAccountId ? nextActiveId : undefined,
+        ),
       );
-      const activeList = nextAccounts.filter((a) => !a.archived);
-      const nextActiveId =
-        activeList.some((a) => a.id === prev.activeAccountId)
-          ? prev.activeAccountId
-          : (activeList[0]?.id ?? prev.activeAccountId);
-      return {
-        ...prev,
-        activeAccountId: nextActiveId,
-        accounts: nextAccounts,
-      };
-    });
+    }
   };
 
   const handleRecordTransfer = (payload: {
@@ -712,6 +1009,9 @@ export default function App() {
       ...prev,
       transfers: [record, ...(prev.transfers ?? [])],
     }));
+    if (user?.uid) {
+      runCloudTask(cloudRecordTransfer(user.uid, record));
+    }
   };
 
   const handleRecordExchange = (payload: {
@@ -750,6 +1050,9 @@ export default function App() {
       ...prev,
       currencyExchanges: [record, ...(prev.currencyExchanges ?? [])],
     }));
+    if (user?.uid) {
+      runCloudTask(cloudRecordExchange(user.uid, record));
+    }
   };
 
   const handleExportCsv = () => {
@@ -766,6 +1069,30 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  if (showOnboarding) {
+    return (
+      <>
+        <FullPageOnboarding
+          onComplete={handleCompleteOnboarding}
+          onSkip={handleSkipOnboarding}
+          logoUrl={ledger.activeLogoUrl}
+          authUser={user}
+          signingIn={signingIn}
+          authError={authError}
+          onSignInWithGoogle={() => {
+            void signInWithGoogle();
+          }}
+        />
+        {corruptRecoveryKey && (
+          <CorruptRecoveryDialog
+            backupKey={corruptRecoveryKey}
+            onDismiss={() => setCorruptRecoveryKey(null)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <NavigationShell
       activeView={activeView}
@@ -781,6 +1108,8 @@ export default function App() {
       onOpenBdtInfo={() => setShowBdtInfo(true)}
       onOpenLedgerStatus={() => setShowLedgerStatus(true)}
       onOpenProfileEdit={() => setShowProfileModal(true)}
+      userPhotoUrl={user?.photoURL}
+      userEmail={user?.email}
     >
       <motion.div
         key={activeView}
@@ -861,9 +1190,14 @@ export default function App() {
             transactions={ledger.transactions}
             transfers={ledger.transfers ?? []}
             currencyExchanges={ledger.currencyExchanges ?? []}
-            onSelectActiveAccount={(id) =>
-              setLedger((prev) => ({ ...prev, activeAccountId: id }))
-            }
+            onSelectActiveAccount={(id) => {
+              setLedger((prev) => ({ ...prev, activeAccountId: id }));
+              if (user?.uid) {
+                runCloudTask(
+                  cloudUpdateWorkspace(user.uid, { activeAccountId: id }),
+                );
+              }
+            }}
             onCreateAccount={handleCreateAccount}
             onToggleArchiveAccount={handleToggleArchiveAccount}
             onRecordTransfer={handleRecordTransfer}
@@ -906,18 +1240,33 @@ export default function App() {
             onSaveStartingBalance={handleSaveStartingBalance}
             transactionCount={ledger.transactions.length}
             onExportCsv={handleExportCsv}
+            authUser={user}
+            authReady={authReady}
+            signingIn={signingIn}
+            authError={authError}
+            onSignInWithGoogle={() => {
+              void signInWithGoogle();
+            }}
+            onSignOut={() => {
+              void signOutAccount();
+            }}
           />
         )}
       </motion.div>
 
-      {/* Modals */}
-      {showOnboarding && (
-        <OnboardingDialog
-          onComplete={handleCompleteOnboarding}
-          onSkip={handleSkipOnboarding}
-          logoUrl={ledger.activeLogoUrl}
-        />
-      )}
+      {/* One-time jumping mascot Google Sign-In pop-up for existing users */}
+      <AnimatePresence>
+        {showOneTimeSignInNudge && !user && (
+          <OneTimeSignInModal
+            signingIn={signingIn}
+            authError={authError}
+            onSignInWithGoogle={() => {
+              void signInWithGoogle();
+            }}
+            onDismiss={() => setShowOneTimeSignInNudge(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {txModalState.open && (
         <TransactionModal
@@ -959,6 +1308,15 @@ export default function App() {
           currentName={ledger.profileName}
           onSave={handleSaveProfileName}
           onClose={() => setShowProfileModal(false)}
+          authUser={user}
+          signingIn={signingIn}
+          authError={authError}
+          onSignInWithGoogle={() => {
+            void signInWithGoogle();
+          }}
+          onSignOut={() => {
+            void signOutAccount();
+          }}
         />
       )}
 
