@@ -1,6 +1,6 @@
 import type { StorageLike } from "./storage";
 
-export const SIGNIN_PROMPT_SEEN_KEY = "artho_signin_prompt_seen_v1";
+export const SIGNIN_PROMPT_SEEN_KEY = "artho_signin_prompt_seen_v2";
 
 export type EntrySurface = "onboarding" | "signin_nudge" | "none";
 

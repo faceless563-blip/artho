@@ -237,6 +237,10 @@ export default function App() {
     if (user) {
       setShowOneTimeSignInNudge(false);
       evaluatedEntryNudgeRef.current = true;
+      const storage =
+        typeof window !== "undefined" ? window.localStorage : null;
+      markSignInPromptSeen(storage);
+      setHasSeenSignInPrompt(true);
       return;
     }
     if (evaluatedEntryNudgeRef.current) return;
@@ -250,10 +254,6 @@ export default function App() {
       autostartBypass,
     });
     if (surface === "signin_nudge") {
-      const storage =
-        typeof window !== "undefined" ? window.localStorage : null;
-      markSignInPromptSeen(storage);
-      setHasSeenSignInPrompt(true);
       setShowOneTimeSignInNudge(true);
     }
   }, [authReady, user, hasSeenSignInPrompt, autostartBypass]);
@@ -1261,9 +1261,19 @@ export default function App() {
             signingIn={signingIn}
             authError={authError}
             onSignInWithGoogle={() => {
+              const storage =
+                typeof window !== "undefined" ? window.localStorage : null;
+              markSignInPromptSeen(storage);
+              setHasSeenSignInPrompt(true);
               void signInWithGoogle();
             }}
-            onDismiss={() => setShowOneTimeSignInNudge(false)}
+            onDismiss={() => {
+              const storage =
+                typeof window !== "undefined" ? window.localStorage : null;
+              markSignInPromptSeen(storage);
+              setHasSeenSignInPrompt(true);
+              setShowOneTimeSignInNudge(false);
+            }}
           />
         )}
       </AnimatePresence>

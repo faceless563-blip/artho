@@ -118,6 +118,7 @@ test("autostartBypass skips both onboarding and signin_nudge", () => {
 
 test("storage helpers safely read and mark one-time prompt flag", () => {
   const store = new MemoryStorage();
+  assert.equal(SIGNIN_PROMPT_SEEN_KEY, "artho_signin_prompt_seen_v2");
   assert.equal(readHasSeenSignInPrompt(store), false);
   assert.equal(markSignInPromptSeen(store), true);
   assert.equal(store.getItem(SIGNIN_PROMPT_SEEN_KEY), "1");
