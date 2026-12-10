@@ -481,14 +481,14 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         </header>
 
         {/* Scrollable Content Container */}
-        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[92px] tablet:pb-10 max-w-[1280px] w-full mx-auto">
+        <main className="relative flex-1 px-4 tablet:px-6 desktop:px-8 pt-6 pb-[calc(104px+env(safe-area-inset-bottom,0px))] tablet:pb-10 max-w-[1280px] w-full mx-auto">
           {children}
         </main>
 
         {/* ================================================================== */}
         {/* MOBILE FROSTED NAV PILL + DOCKED + ACTION CIRCLE CLUSTER           */}
         {/* ================================================================== */}
-        <div className="tablet:hidden fixed bottom-3 inset-x-0 mx-auto z-40 w-fit max-w-[calc(100%-24px)] flex items-center justify-center gap-2.5">
+        <div className="tablet:hidden fixed bottom-[calc(24px+env(safe-area-inset-bottom,0px))] inset-x-0 mx-auto z-40 w-fit max-w-[calc(100%-24px)] flex items-center justify-center gap-2.5">
           <nav
             aria-label="Mobile bottom navigation"
             data-testid="mobile-floating-dock"
