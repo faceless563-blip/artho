@@ -1,11 +1,34 @@
-import React, { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, PanInfo, useReducedMotion } from "framer-motion";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Music,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { User } from "firebase/auth";
 import { ARTHO_LOGO_PRIMARY } from "../constants/assets";
-import { validateProfileName, validateStartingBalance } from "../utils/finance";
-import { ArthoCoinMascot } from "./ArthoCoinMascot";
-import { GoogleSignInButton } from "./GoogleSignInButton";
+import {
+  ONBOARDING_SCENES,
+  OnboardingPlaybackState,
+  advanceAutoPlay,
+  canAutoAdvanceFromScene,
+  createInitialOnboardingPlaybackState,
+  navigateToSceneManual,
+  resolveSwipeNavigation,
+  stepSceneManual,
+} from "../utils/onboardingState";
+import {
+  OnboardingAudioEngine,
+  OnboardingSfxKind,
+} from "../utils/onboardingAudio";
+import { OnboardingBackdrop } from "./onboarding/OnboardingBackdrop";
+import { Scene01Opening } from "./onboarding/Scene01Opening";
+import { Scene02Problem } from "./onboarding/Scene02Problem";
+import { Scene03Solution } from "./onboarding/Scene03Solution";
+import { Scene04Payoff } from "./onboarding/Scene04Payoff";
+import { Scene05SignIn } from "./onboarding/Scene05SignIn";
 
 interface FullPageOnboardingProps {
   onComplete: (profileName: string, startingBalancePoisha: number) => void;
@@ -17,6 +40,14 @@ interface FullPageOnboardingProps {
   onSignInWithGoogle?: () => void;
 }
 
+const SCENE_BACKGROUNDS: Record<number, string> = {
+  0: "#060A09",
+  1: "#F4F1EA",
+  2: "#F6F4EE",
+  3: "#F7F5EF",
+  4: "#F8F6F1",
+};
+
 export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
   onComplete,
   onSkip,
@@ -26,309 +57,471 @@ export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
   authError,
   onSignInWithGoogle,
 }) => {
-  const reducedMotion = useReducedMotion();
-  const [name, setName] = useState("");
-  const [nameTouched, setNameTouched] = useState(false);
-  const [startingBalance, setStartingBalance] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [playback, setPlayback] = useState<OnboardingPlaybackState>(() =>
+    createInitialOnboardingPlaybackState(prefersReducedMotion),
+  );
+  const [musicEnabled, setMusicEnabled] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(
+    typeof document !== "undefined" ? document.hidden : false,
+  );
 
+  const audioRef = useRef<OnboardingAudioEngine | null>(null);
+  if (!audioRef.current) {
+    audioRef.current = new OnboardingAudioEngine();
+  }
+
+  const currentScene = ONBOARDING_SCENES[playback.sceneIndex];
+  const isDarkStage = playback.sceneIndex === 0;
+
+  // Sync tab visibility pause for audio and autoplay
   useEffect(() => {
-    if (!nameTouched && !name && authUser?.displayName) {
-      setName(authUser.displayName.slice(0, 40));
-    }
-  }, [authUser?.displayName, name, nameTouched]);
+    const handleVisibility = () => {
+      const hidden = document.hidden;
+      setIsTabHidden(hidden);
+      audioRef.current?.setSuspended(hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      audioRef.current?.dispose();
+      audioRef.current = null;
+    };
+  }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const nameErr = validateProfileName(name);
-    if (nameErr) {
-      setError(nameErr);
+  // Sync audio scene harmonics & optional VO hook on scene change
+  useEffect(() => {
+    audioRef.current?.onSceneChange(currentScene.index, currentScene.id);
+  }, [currentScene.index, currentScene.id]);
+
+  // Autoplay timer (Scenes 01-04 only; permanently pauses on any manual interaction or reduced motion)
+  useEffect(() => {
+    if (isTabHidden || !canAutoAdvanceFromScene(playback)) {
       return;
     }
-    const balRes = validateStartingBalance(startingBalance);
-    if (!balRes.valid || balRes.poisha === undefined) {
-      setError(balRes.error ?? "Enter a valid starting value in BDT.");
+    const duration = currentScene.durationMs;
+    if (!duration) return;
+
+    const timer = window.setTimeout(() => {
+      setPlayback((prev) => advanceAutoPlay(prev));
+    }, duration);
+
+    return () => window.clearTimeout(timer);
+  }, [playback, currentScene.durationMs, isTabHidden]);
+
+  const handleAudioCue = useCallback((cue: OnboardingSfxKind) => {
+    audioRef.current?.playSfx(cue);
+  }, []);
+
+  const handleToggleMusic = () => {
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    audioRef.current?.setMusicEnabled(next);
+  };
+
+  const handleToggleSfx = () => {
+    const next = !sfxEnabled;
+    setSfxEnabled(next);
+    audioRef.current?.setSfxEnabled(next);
+    if (next) {
+      audioRef.current?.playSfx("navigate");
+    }
+  };
+
+  const handleManualStep = useCallback((delta: -1 | 1) => {
+    audioRef.current?.playSfx("navigate");
+    setPlayback((prev) => stepSceneManual(prev, delta));
+  }, []);
+
+  const handleManualJump = useCallback((targetIndex: number) => {
+    audioRef.current?.playSfx("navigate");
+    setPlayback((prev) => navigateToSceneManual(prev, targetIndex));
+  }, []);
+
+  const handleSkipAll = useCallback(() => {
+    audioRef.current?.dispose();
+    onSkip();
+  }, [onSkip]);
+
+  const handleCompleteOnboarding = useCallback(
+    (profileName: string, startingBalancePoisha: number) => {
+      audioRef.current?.dispose();
+      onComplete(profileName, startingBalancePoisha);
+    },
+    [onComplete],
+  );
+
+  // Keyboard navigation (ignore when typing inside inputs)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleManualStep(1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleManualStep(-1);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        handleSkipAll();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleManualStep, handleSkipAll]);
+
+  // Horizontal swipe gesture (never blocks vertical scrolling)
+  const handlePanEnd = (_event: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
+    if (Math.abs(info.offset.y) > Math.abs(info.offset.x) * 1.15) {
       return;
     }
-    setError(null);
-    onComplete(name.trim(), balRes.poisha);
+    const dir = resolveSwipeNavigation(info.offset.x, info.velocity.x);
+    if (dir !== 0) {
+      handleManualStep(dir);
+    }
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[var(--bg-page)] text-[var(--text-primary)] flex items-center justify-center px-4 py-6 tablet:px-6 tablet:py-10 overflow-x-clip">
-      <motion.main
-        aria-labelledby="onboarding-title"
-        initial={reducedMotion ? false : { opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-5xl grid grid-cols-1 desktop:grid-cols-12 gap-5 desktop:gap-6 items-stretch"
-      >
-        {/* Left Visual Stage with Animated Friendly Emerald Coin Mascot */}
-        <section
-          aria-label="Welcome to Artho"
-          className="desktop:col-span-5 relative rounded-3xl overflow-hidden bg-[#0e1522] text-white p-5 tablet:p-6 desktop:p-8 flex flex-col justify-between shadow-xl border border-white/10"
-        >
-          {/* Ambient emerald radial backdrop */}
+    <div
+      data-testid="onboarding-shell"
+      data-scene={currentScene.id}
+      data-autoplay={playback.autoPlayActive ? "active" : "paused"}
+      className="relative min-h-[100dvh] w-full flex flex-col justify-between overflow-x-clip transition-colors duration-700 ease-out"
+      style={{
+        backgroundColor: SCENE_BACKGROUNDS[playback.sceneIndex] ?? "#F8F6F1",
+        color: isDarkStage ? "#F7F5EE" : "#111815",
+      }}
+    >
+      <OnboardingBackdrop
+        sceneIndex={playback.sceneIndex}
+        reducedMotion={prefersReducedMotion}
+      />
+      {/* Top Bar: Minimal Identity + Sound Controls + Skip */}
+      <header className="relative z-30 w-full max-w-6xl mx-auto px-4 tablet:px-8 pt-4 pb-2 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(circle at 50% 34%, rgba(16, 185, 129, 0.28) 0%, rgba(6, 78, 59, 0.16) 44%, rgba(14, 21, 34, 0.96) 82%)",
-            }}
-          />
-
-          {/* Brand Header Lockup */}
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="w-9 h-9 desktop:w-10 desktop:h-10 rounded-xl overflow-hidden bg-white p-0.5 shadow-sm shrink-0 flex items-center justify-center">
-              <img
-                src={logoUrl || ARTHO_LOGO_PRIMARY}
-                alt="Artho logo"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain rounded-lg"
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="font-display text-base font-bold tracking-tight text-white block leading-tight">
-                Artho
-              </span>
-              <span className="text-xs text-emerald-200/80 block">
-                Personal Finance
-              </span>
-            </div>
-          </div>
-
-          {/* Center Animated Mascot + Speech Bubble */}
-          <div className="relative z-10 my-4 desktop:my-8 flex flex-col items-center text-center">
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.92 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ delay: 0.25, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="relative mb-3.5 px-4 py-2 rounded-2xl bg-[#16322f] border border-emerald-400/25 shadow-md max-w-[260px]"
-            >
-              <p className="text-xs font-medium text-emerald-50 leading-snug">
-                {authUser
-                  ? "Awesome! Your Google backup is connected."
-                  : "Hi! Sign in with Google or set your starting balance below."}
-              </p>
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-3 h-3 rotate-45 bg-[#16322f] border-r border-b border-emerald-400/25"
-              />
-            </motion.div>
-
-            <ArthoCoinMascot
-              mood={authUser ? "connected" : "wave"}
-              size="lg"
+            className={`w-8 h-8 rounded-xl overflow-hidden p-0.5 flex items-center justify-center border ${
+              isDarkStage
+                ? "bg-white/95 border-white/20"
+                : "bg-white border-[#E2DEC9]"
+            }`}
+          >
+            <img
+              src={logoUrl || ARTHO_LOGO_PRIMARY}
+              alt="Artho"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain rounded-lg"
             />
           </div>
-
-          {/* Editorial Headline & Quiet Unboxed Metadata */}
-          <div className="relative z-10 space-y-1.5 desktop:space-y-2.5 text-center desktop:text-left">
-            <h1
-              id="onboarding-title"
-              className="font-display text-xl tablet:text-2xl desktop:text-3xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]"
-            >
-              Track your Taka with clarity and calm.
-            </h1>
-            <p className="text-xs text-emerald-100/75 leading-relaxed">
-              BDT first <span aria-hidden="true">·</span> Multi-currency accounts{" "}
-              <span aria-hidden="true">·</span> Instant sync across devices
-            </p>
-          </div>
-        </section>
-
-        {/* Right Interactive Setup Form */}
-        <section
-          aria-label="Account setup"
-          className="desktop:col-span-7 rounded-3xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-6 tablet:p-8 desktop:p-10 flex flex-col justify-between shadow-sm"
-        >
-          <motion.form
-            onSubmit={handleSubmit}
-            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.12, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-6 my-auto"
+          <span
+            className={`font-display text-sm font-bold tracking-tight whitespace-nowrap ${
+              isDarkStage ? "text-[#F7F5EE]" : "text-[#111815]"
+            }`}
           >
-            <div>
-              <h2 className="font-display text-xl tablet:text-2xl font-bold tracking-tight text-[var(--text-primary)] [text-wrap:balance]">
-                Welcome to Artho
-              </h2>
-              <p className="type-body text-[var(--text-muted)] mt-1.5">
-                Connect Google to sync safely across devices, or customize your
-                name and optional starting value to get started right away.
-              </p>
-            </div>
+            ARTHO
+          </span>
+        </div>
 
-            {/* Google Sign-In Block (Social First) */}
-            {onSignInWithGoogle && (
-              <div className="space-y-2">
-                {authUser ? (
-                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--income-soft)] border border-[var(--income-border)]">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {authUser.photoURL ? (
-                        <img
-                          src={authUser.photoURL}
-                          alt={authUser.displayName || "Google profile"}
-                          referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover border border-[var(--income-border)] shrink-0"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full bg-[var(--income-fg)]/15 text-[var(--income-fg)] flex items-center justify-center shrink-0">
-                          <CheckCircle2 className="w-5 h-5" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                          Signed in as {authUser.displayName || "Google User"}
-                        </p>
-                        {authUser.email && (
-                          <p className="text-[11px] text-[var(--text-muted)] truncate">
-                            {authUser.email}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <CheckCircle2
-                      className="w-5 h-5 text-[var(--income-fg)] shrink-0"
-                      aria-hidden="true"
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <GoogleSignInButton
-                      onClick={onSignInWithGoogle}
-                      signingIn={signingIn}
-                      variant="surface"
-                      className="w-full"
-                    />
-                    <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                      <ShieldCheck
-                        className="w-3.5 h-3.5 text-[var(--income-fg)] shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        Please sign in with Google to back up your accounts,
-                        transactions, and goals.
-                      </span>
-                    </p>
-                  </>
-                )}
+        <div className="flex items-center gap-1.5 tablet:gap-2 shrink-0">
+          {/* Separate Music Toggle (Muted by default) */}
+          <button
+            type="button"
+            onClick={handleToggleMusic}
+            aria-pressed={musicEnabled}
+            aria-label={
+              musicEnabled
+                ? "Mute background music"
+                : "Play background music"
+            }
+            className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isDarkStage
+                ? musicEnabled
+                  ? "bg-emerald-950/90 border-emerald-400/40 text-emerald-100"
+                  : "bg-[#111A17]/90 border-white/15 text-[#C7D3CE] hover:text-white"
+                : musicEnabled
+                  ? "bg-[#EAF5EF]/80 backdrop-blur-md border-[#0B5D46]/35 text-[#0B5D46] shadow-xs"
+                  : "bg-white/65 backdrop-blur-md border-white/80 text-[#49534E] hover:text-[#111815] shadow-xs"
+            }`}
+          >
+            <Music className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden tablet:inline">
+              {musicEnabled ? "Music On" : "Music Off"}
+            </span>
+          </button>
 
-                {authError && (
-                  <p role="alert" className="type-meta font-medium text-[var(--expense-fg)]">
-                    {authError}
-                  </p>
-                )}
-              </div>
+          {/* Separate Sound Effects Toggle (Muted by default) */}
+          <button
+            type="button"
+            onClick={handleToggleSfx}
+            aria-pressed={sfxEnabled}
+            aria-label={
+              sfxEnabled ? "Mute sound effects" : "Enable sound effects"
+            }
+            className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isDarkStage
+                ? sfxEnabled
+                  ? "bg-emerald-950/90 border-emerald-400/40 text-emerald-100"
+                  : "bg-[#111A17]/90 border-white/15 text-[#C7D3CE] hover:text-white"
+                : sfxEnabled
+                  ? "bg-[#EAF5EF]/80 backdrop-blur-md border-[#0B5D46]/35 text-[#0B5D46] shadow-xs"
+                  : "bg-white/65 backdrop-blur-md border-white/80 text-[#49534E] hover:text-[#111815] shadow-xs"
+            }`}
+          >
+            {sfxEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
+            <span className="hidden tablet:inline">
+              {sfxEnabled ? "SFX On" : "SFX Off"}
+            </span>
+          </button>
 
-            <div className="flex items-center gap-3" aria-hidden="true">
-              <div className="h-px flex-1 bg-[var(--divider-subtle)]" />
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Your profile & starting value
-              </span>
-              <div className="h-px flex-1 bg-[var(--divider-subtle)]" />
-            </div>
+          {playback.sceneIndex < 4 && (
+            <button
+              type="button"
+              onClick={handleSkipAll}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isDarkStage
+                  ? "text-[#C7D3CE] hover:text-white hover:bg-white/10"
+                  : "text-[#49534E] hover:text-[#111815] hover:bg-white/60"
+              }`}
+            >
+              Skip
+            </button>
+          )}
+        </div>
+      </header>
 
-            {/* Optional Display Name */}
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="setup-profile-name"
-                  className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
-                >
-                  Your Name{" "}
-                  <span className="font-normal text-[var(--text-muted)]">
-                    (optional)
-                  </span>
-                </label>
-                <input
-                  id="setup-profile-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => {
-                    setNameTouched(true);
-                    setName(e.target.value);
-                    setError(null);
-                  }}
-                  maxLength={45}
-                  placeholder="e.g. Nadia"
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm border text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                  style={{
-                    backgroundColor: "var(--input-bg)",
-                    borderColor: "var(--input-border)",
-                  }}
-                />
-              </div>
+      {/* Main Storyboard Viewport with Horizontal Swipe Support */}
+      <motion.main
+        aria-live="polite"
+        onPanEnd={handlePanEnd}
+        style={{ touchAction: "pan-y" }}
+        className="relative flex-1 flex items-center justify-center w-full"
+      >
+        <AnimatePresence mode="wait">
+          {playback.sceneIndex === 0 && (
+            <motion.section
+              key="scene-01"
+              aria-label="Scene 1: Cinematic Opening"
+              initial={prefersReducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 1.015 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full h-full flex-1 flex"
+            >
+              <Scene01Opening
+                reducedMotion={prefersReducedMotion}
+                logoUrl={logoUrl}
+                onAudioCue={handleAudioCue}
+              />
+            </motion.section>
+          )}
 
-              {/* Optional Starting Value in BDT */}
-              <div>
-                <label
-                  htmlFor="setup-starting-balance"
-                  className="block type-label font-semibold text-[var(--text-primary)] mb-1.5"
-                >
-                  Starting Value in BDT{" "}
-                  <span className="font-normal text-[var(--text-muted)]">
-                    (optional)
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular font-semibold text-[var(--text-muted)]">
-                    ৳
-                  </span>
-                  <input
-                    id="setup-starting-balance"
-                    type="text"
-                    inputMode="decimal"
-                    value={startingBalance}
-                    onChange={(e) => {
-                      setStartingBalance(e.target.value);
-                      setError(null);
-                    }}
-                    placeholder="0.00"
-                    className="w-full min-h-[44px] pl-8 pr-4 py-2.5 rounded-xl text-sm font-mono-tabular border text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-                    style={{
-                      backgroundColor: "var(--input-bg)",
-                      borderColor: "var(--input-border)",
-                    }}
-                  />
-                </div>
-                <p className="type-meta text-[var(--text-muted)] mt-1.5">
-                  Counted in Available Balance, excluded from Income.
-                </p>
-              </div>
-            </div>
+          {playback.sceneIndex === 1 && (
+            <motion.section
+              key="scene-02"
+              aria-label="Scene 2: The Problem"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -12, scale: 0.985 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full"
+            >
+              <Scene02Problem
+                reducedMotion={prefersReducedMotion}
+                onAudioCue={handleAudioCue}
+              />
+            </motion.section>
+          )}
 
-            {error && (
-              <p
-                role="alert"
-                className="text-xs font-medium text-[var(--expense-fg)]"
-              >
-                {error}
-              </p>
-            )}
+          {playback.sceneIndex === 2 && (
+            <motion.section
+              key="scene-03"
+              aria-label="Scene 3: The Solution"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -12, scale: 0.985 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full"
+            >
+              <Scene03Solution
+                reducedMotion={prefersReducedMotion}
+                onAudioCue={handleAudioCue}
+              />
+            </motion.section>
+          )}
 
-            {/* Action Row */}
-            <div className="flex flex-col-reverse tablet:flex-row tablet:items-center tablet:justify-between gap-3 pt-2">
+          {playback.sceneIndex === 3 && (
+            <motion.section
+              key="scene-04"
+              aria-label="Scene 4: The Payoff"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -12, scale: 0.985 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full"
+            >
+              <Scene04Payoff
+                reducedMotion={prefersReducedMotion}
+                onAudioCue={handleAudioCue}
+              />
+            </motion.section>
+          )}
+
+          {playback.sceneIndex === 4 && (
+            <motion.section
+              key="scene-05"
+              aria-label="Scene 5: Sign In"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full"
+            >
+              <Scene05SignIn
+                reducedMotion={prefersReducedMotion}
+                logoUrl={logoUrl}
+                authUser={authUser}
+                signingIn={signingIn}
+                authError={authError}
+                onSignInWithGoogle={onSignInWithGoogle}
+                onComplete={handleCompleteOnboarding}
+                onSkip={handleSkipAll}
+                onAudioCue={handleAudioCue}
+              />
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </motion.main>
+
+      {/* Bottom Editorial Progress & Discreet Hybrid Navigation Footer */}
+      <footer className="relative z-30 w-full max-w-4xl mx-auto px-4 tablet:px-8 pt-2 pb-[calc(18px+env(safe-area-inset-bottom,0px))]">
+        {/* Optional synchronized voiceover caption line when present */}
+        {currentScene.voiceoverLine && (
+          <p
+            className={`text-center text-xs mb-2.5 transition-opacity ${
+              isDarkStage ? "text-emerald-100/80" : "text-[#59645E]"
+            }`}
+          >
+            “{currentScene.voiceoverLine}”
+          </p>
+        )}
+
+        <div className="flex items-center justify-between gap-3">
+          {/* Discreet Back Button */}
+          <div className="w-24 flex justify-start">
+            {playback.sceneIndex > 0 && (
               <button
                 type="button"
-                onClick={onSkip}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() => handleManualStep(-1)}
+                aria-label="Previous scene"
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  isDarkStage
+                    ? "text-[#D5DFDA] hover:text-white hover:bg-white/10"
+                    : "text-[#49534E] hover:text-[#111815] hover:bg-[#EAE5D7]"
+                }`}
               >
-                Skip for now
+                <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Back</span>
               </button>
+            )}
+          </div>
+
+          {/* 5-Stage Progress Indicator */}
+          <nav
+            aria-label="Onboarding scenes"
+            className="flex items-center gap-2"
+          >
+            {ONBOARDING_SCENES.map((scene) => {
+              const isCurrent = scene.index === playback.sceneIndex;
+              const isPassed = scene.index < playback.sceneIndex;
+              const isFilling =
+                isCurrent &&
+                playback.autoPlayActive &&
+                !isTabHidden &&
+                scene.durationMs !== null;
+
+              return (
+                <button
+                  key={scene.id}
+                  type="button"
+                  onClick={() => handleManualJump(scene.index)}
+                  aria-label={`Scene ${scene.index + 1} of 5: ${scene.title}`}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className="min-h-[44px] px-0.5 flex items-center cursor-pointer group focus-visible:outline-none"
+                >
+                  <span
+                    className={`relative block h-1.5 rounded-full overflow-hidden transition-all duration-300 ${
+                      isCurrent ? "w-9" : "w-3.5 group-hover:w-5"
+                    } ${
+                      isDarkStage
+                        ? isPassed
+                          ? "bg-emerald-400"
+                          : "bg-white/25"
+                        : isPassed
+                          ? "bg-[#0B5D46]"
+                          : "bg-[#D5CFC0]"
+                    }`}
+                  >
+                    {isCurrent && (
+                      <motion.span
+                        key={`${scene.id}-${isFilling ? "auto" : "static"}`}
+                        initial={{ scaleX: isFilling ? 0 : 1 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{
+                          duration:
+                            isFilling && scene.durationMs
+                              ? scene.durationMs / 1000
+                              : 0.25,
+                          ease: "linear",
+                        }}
+                        style={{ transformOrigin: "left center" }}
+                        className={`block w-full h-full rounded-full ${
+                          isDarkStage ? "bg-emerald-400" : "bg-[#0B5D46]"
+                        }`}
+                      />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Discreet Next Button */}
+          <div className="w-24 flex justify-end">
+            {playback.sceneIndex < 4 ? (
               <button
-                type="submit"
-                className="min-h-[46px] px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-sm cursor-pointer whitespace-nowrap"
+                type="button"
+                onClick={() => handleManualStep(1)}
+                aria-label="Next scene"
+                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  isDarkStage
+                    ? "bg-[#0B7D5F] text-white hover:bg-[#09694F]"
+                    : "bg-[#111815] text-[#FAF8F2] hover:bg-[#1E2A25]"
+                }`}
               >
-                <span>Start Using Artho</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
-            </div>
-          </motion.form>
-        </section>
-      </motion.main>
+            ) : (
+              <span className="text-[11px] font-medium text-[#6B756F] whitespace-nowrap">
+                Scene 5 / 5
+              </span>
+            )}
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

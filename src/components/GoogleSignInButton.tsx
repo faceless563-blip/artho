@@ -5,6 +5,7 @@ interface GoogleSignInButtonProps {
   disabled?: boolean;
   signingIn?: boolean;
   variant?: "surface" | "primary";
+  label?: string;
   className?: string;
 }
 
@@ -38,6 +39,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   disabled = false,
   signingIn = false,
   variant = "surface",
+  label = "Sign in with Google",
   className = "",
 }) => {
   const variantClasses =
@@ -61,7 +63,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       >
         <GoogleMark />
       </span>
-      <span>{signingIn ? "Signing in..." : "Sign in with Google"}</span>
+      <span>{signingIn ? "Signing in..." : label}</span>
     </button>
   );
 };

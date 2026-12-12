@@ -8,6 +8,7 @@ interface AnimatedNumberProps {
   currency?: DisplayCurrencyCode;
   compact?: boolean;
   showPlus?: boolean;
+  stepPoisha?: number;
   className?: string;
   style?: React.CSSProperties;
   "data-testid"?: string;
@@ -19,6 +20,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   currency = "BDT",
   compact = false,
   showPlus,
+  stepPoisha = 1,
   className,
   style,
   "data-testid": dataTestId,
@@ -27,7 +29,8 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   const motionVal = useMotionValue(valuePoisha);
   const springVal = useSpring(motionVal, { stiffness: 320, damping: 30 });
   const displayVal = useTransform(springVal, (latest) => {
-    const rounded = Math.round(latest);
+    const step = stepPoisha > 1 ? stepPoisha : 1;
+    const rounded = Math.round(latest / step) * step;
     if (compact && currency === "BDT") {
       return formatPoishaCompact(rounded);
     }
