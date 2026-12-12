@@ -229,24 +229,36 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
     };
     canvas.addEventListener("webglcontextlost", handleContextLost, false);
 
-    // Scene, camera, studio IBL & fog
-    const scene = new THREE.Scene();
-    scene.background = _bgColorStart.clone();
-    scene.fog = new THREE.FogExp2(0x060a09, 0.075);
+    // Scene, camera, studio IBL & fog (guarded so any mobile GPU shader issue falls back cleanly)
+    const disposableGeometries: THREE.BufferGeometry[] = [];
+    const disposableMaterials: THREE.Material[] = [];
+    let brushedTex: THREE.CanvasTexture | null = null;
+    let envRT: THREE.WebGLRenderTarget | null = null;
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 45);
-    camera.position.set(-0.55, 0.55, 6.4);
+    let disposed = false;
+    let frameId = 0;
+    let resizeObserver: ResizeObserver | null = null;
+    let handleVisibilityChange: (() => void) | null = null;
+    let handleResize: (() => void) | null = null;
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
-    scene.environment = envRT.texture;
-    roomEnv.dispose();
-    pmremGenerator.dispose();
+    try {
+      const scene = new THREE.Scene();
+      scene.background = _bgColorStart.clone();
+      scene.fog = new THREE.FogExp2(0x060a09, 0.075);
 
-    // 3-Point Warm/Emerald Studio Lighting
-    const hemi = new THREE.HemisphereLight(0xa7e3cf, 0x0b1210, 0.88);
-    scene.add(hemi);
+      const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 45);
+      camera.position.set(-0.55, 0.55, 6.4);
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+      scene.environment = envRT.texture;
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+
+      // 3-Point Warm/Emerald Studio Lighting
+      const hemi = new THREE.HemisphereLight(0xa7e3cf, 0x0b1210, 0.88);
+      scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfff4dd, 2.7);
     keyLight.position.set(4.5, 5.2, 4.8);
@@ -280,11 +292,9 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
     }
 
     // Procedural brushed texture
-    const brushedTex = createBrushedMetalTexture(renderer);
+    brushedTex = createBrushedMetalTexture(renderer);
 
     // Materials (varied roughness >= 0.25 between adjacent elements)
-    const disposableGeometries: THREE.BufferGeometry[] = [];
-    const disposableMaterials: THREE.Material[] = [];
 
     const obsidianRingMat = new THREE.MeshStandardMaterial({
       color: 0x0f1f1a,
@@ -481,8 +491,6 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
     }
 
     // Lifecycle & animation loop with software-WebGL pacing and visibility pause
-    let disposed = false;
-    let frameId = 0;
     const startTimeMs = performance.now();
     let lastTimeMs = startTimeMs;
     // Slight negative Y look target lifts the 3D composition into upper-middle stage above typography
@@ -616,7 +624,7 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
       }
     }
 
-    const handleVisibilityChange = () => {
+    handleVisibilityChange = () => {
       if (document.hidden) {
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
@@ -627,10 +635,11 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    const handleResize = () => {
+    handleResize = () => {
       if (disposed || !container) return;
       const nextW = container.clientWidth || window.innerWidth;
       const nextH = container.clientHeight || window.innerHeight;
+      if (nextW <= 0 || nextH <= 0) return;
       camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
       renderer.setSize(nextW, nextH);
@@ -639,17 +648,34 @@ export const Scene01ThreeCanvas: React.FC<Scene01ThreeCanvasProps> = ({
       }
     };
     window.addEventListener("resize", handleResize);
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => handleResize?.());
+      resizeObserver.observe(container);
+    }
+    } catch {
+      if (canvas.parentElement === container) {
+        container.removeChild(canvas);
+      }
+      renderer.dispose();
+      setWebglFailed(true);
+      return;
+    }
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("resize", handleResize);
+      resizeObserver?.disconnect();
+      if (handleVisibilityChange) {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+      if (handleResize) {
+        window.removeEventListener("resize", handleResize);
+      }
       canvas.removeEventListener("webglcontextlost", handleContextLost);
 
-      brushedTex.dispose();
-      envRT.dispose();
+      brushedTex?.dispose();
+      envRT?.dispose();
       disposableGeometries.forEach((g) => g.dispose());
       disposableMaterials.forEach((m) => m.dispose());
       renderer.dispose();

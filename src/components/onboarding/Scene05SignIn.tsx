@@ -12,11 +12,17 @@ import { GoogleSignInButton } from "../GoogleSignInButton";
 interface Scene05SignInProps {
   reducedMotion: boolean;
   logoUrl?: string;
+  initialProfileName?: string;
+  hasExistingSetup?: boolean;
   authUser?: User | null;
   signingIn?: boolean;
   authError?: string | null;
   onSignInWithGoogle?: () => void;
-  onComplete: (profileName: string, startingBalancePoisha: number) => void;
+  onComplete: (
+    profileName: string,
+    startingBalancePoisha: number,
+    startingBalanceProvided?: boolean,
+  ) => void;
   onSkip: () => void;
   onAudioCue?: (cue: "complete") => void;
 }
@@ -24,6 +30,8 @@ interface Scene05SignInProps {
 export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
   reducedMotion,
   logoUrl,
+  initialProfileName = "",
+  hasExistingSetup = false,
   authUser,
   signingIn = false,
   authError,
@@ -32,16 +40,16 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
   onSkip,
   onAudioCue,
 }) => {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialProfileName);
   const [nameTouched, setNameTouched] = useState(false);
   const [startingBalance, setStartingBalance] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!nameTouched && !name && authUser?.displayName) {
-      setName(authUser.displayName.slice(0, 40));
+    if (!nameTouched && !name && (initialProfileName || authUser?.displayName)) {
+      setName((initialProfileName || authUser?.displayName || "").slice(0, 40));
     }
-  }, [authUser?.displayName, name, nameTouched]);
+  }, [authUser?.displayName, initialProfileName, name, nameTouched]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +58,7 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
       setError(nameErr);
       return;
     }
+    const trimmedBal = startingBalance.trim();
     const balRes = validateStartingBalance(startingBalance);
     if (!balRes.valid || balRes.poisha === undefined) {
       setError(balRes.error ?? "Enter a valid starting value in BDT.");
@@ -57,7 +66,7 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
     }
     setError(null);
     onAudioCue?.("complete");
-    onComplete(name.trim(), balRes.poisha);
+    onComplete(name.trim(), balRes.poisha, trimmedBal.length > 0);
   };
 
   return (
@@ -196,7 +205,9 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
                 className="block text-xs font-semibold text-[#111815] mb-1.5"
               >
                 Starting Balance in BDT{" "}
-                <span className="font-normal text-[#59645E]">(optional)</span>
+                <span className="font-normal text-[#59645E]">
+                  {hasExistingSetup ? "(keep blank to preserve)" : "(optional)"}
+                </span>
               </label>
               <div className="relative">
                 <span className="pointer-events-none absolute z-10 left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular font-semibold text-[#49534E]">
@@ -211,7 +222,7 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
                     setStartingBalance(e.target.value);
                     setError(null);
                   }}
-                  placeholder="0.00"
+                  placeholder={hasExistingSetup ? "Unchanged" : "0.00"}
                   className="w-full min-h-[44px] pl-8 pr-4 py-2.5 rounded-xl text-sm font-mono-tabular bg-white/80 backdrop-blur-sm border border-[#111815]/12 text-[#111815] placeholder:text-[#7D857F] focus:outline-none focus:ring-2 focus:ring-[#0B5D46]"
                 />
               </div>
@@ -230,7 +241,9 @@ export const Scene05SignIn: React.FC<Scene05SignInProps> = ({
               onClick={onSkip}
               className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold text-[#59645E] hover:text-[#111815] hover:bg-white/60 transition-colors cursor-pointer whitespace-nowrap"
             >
-              Continue without signing in
+              {hasExistingSetup
+                ? "Return to dashboard"
+                : "Continue without signing in"}
             </button>
             <button
               type="submit"

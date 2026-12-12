@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Check, Cloud, LogOut, Moon, Sun, Download } from "lucide-react";
+import { Check, Cloud, Download, LogOut, Moon, Play, Sun } from "lucide-react";
 import { User } from "firebase/auth";
 import { validateProfileName } from "../utils/finance";
 import { GoogleSignInButton } from "./GoogleSignInButton";
@@ -30,6 +30,7 @@ interface SettingsViewProps {
   authError: string | null;
   onSignInWithGoogle: () => void;
   onSignOut: () => void;
+  onReplayOnboarding?: () => void;
 }
 
 const THEME_OPTIONS = [
@@ -50,6 +51,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   authError,
   onSignInWithGoogle,
   onSignOut,
+  onReplayOnboarding,
 }) => {
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("account");
@@ -257,6 +259,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onChange={handleThemeSelect}
           />
         </SettingsRow>
+        {onReplayOnboarding && (
+          <SettingsRow
+            title="Welcome Tour"
+            description="Watch the 5-stage cinematic introduction again."
+            layout="inline"
+          >
+            <button
+              type="button"
+              onClick={onReplayOnboarding}
+              className="w-full tablet:w-auto min-h-[44px] tablet:min-h-[38px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border border-[var(--input-border)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" />
+              <span>Replay Onboarding</span>
+            </button>
+          </SettingsRow>
+        )}
       </SettingsGroup>
 
       {/* Ledger */}

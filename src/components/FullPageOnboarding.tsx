@@ -31,9 +31,15 @@ import { Scene04Payoff } from "./onboarding/Scene04Payoff";
 import { Scene05SignIn } from "./onboarding/Scene05SignIn";
 
 interface FullPageOnboardingProps {
-  onComplete: (profileName: string, startingBalancePoisha: number) => void;
+  onComplete: (
+    profileName: string,
+    startingBalancePoisha: number,
+    startingBalanceProvided?: boolean,
+  ) => void;
   onSkip: () => void;
   logoUrl?: string;
+  initialProfileName?: string;
+  hasExistingSetup?: boolean;
   authUser?: User | null;
   signingIn?: boolean;
   authError?: string | null;
@@ -52,6 +58,8 @@ export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
   onComplete,
   onSkip,
   logoUrl,
+  initialProfileName = "",
+  hasExistingSetup = false,
   authUser,
   signingIn = false,
   authError,
@@ -145,9 +153,13 @@ export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
   }, [onSkip]);
 
   const handleCompleteOnboarding = useCallback(
-    (profileName: string, startingBalancePoisha: number) => {
+    (
+      profileName: string,
+      startingBalancePoisha: number,
+      startingBalanceProvided = true,
+    ) => {
       audioRef.current?.dispose();
-      onComplete(profileName, startingBalancePoisha);
+      onComplete(profileName, startingBalancePoisha, startingBalanceProvided);
     },
     [onComplete],
   );
@@ -318,7 +330,7 @@ export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
               animate={{ opacity: 1 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 1.015 }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full h-full flex-1 flex"
+              className="w-full h-full flex-1 self-stretch flex"
             >
               <Scene01Opening
                 reducedMotion={prefersReducedMotion}
@@ -392,6 +404,8 @@ export const FullPageOnboarding: React.FC<FullPageOnboardingProps> = ({
               <Scene05SignIn
                 reducedMotion={prefersReducedMotion}
                 logoUrl={logoUrl}
+                initialProfileName={initialProfileName}
+                hasExistingSetup={hasExistingSetup}
                 authUser={authUser}
                 signingIn={signingIn}
                 authError={authError}

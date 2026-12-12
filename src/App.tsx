@@ -80,9 +80,12 @@ import {
   saveLedger,
 } from "./utils/storage";
 import {
+  markCinematicOnboardingSeen,
   markSignInPromptSeen,
+  readHasSeenCinematicOnboarding,
   readHasSeenSignInPrompt,
   resolveInitialEntrySurface,
+  shouldShowInitialOnboarding,
 } from "./utils/entryGate";
 
 export default function App() {
@@ -97,15 +100,28 @@ export default function App() {
     initialBoot.recoveredFromCorrupt ? initialBoot.backupKey : null,
   );
 
-  // Check ?autostart=1 bypass for automated/instant entry
-  const autostartBypass = useMemo(() => {
-    if (typeof window === "undefined") return false;
-    return new URLSearchParams(window.location.search).get("autostart") === "1";
+  // Check ?autostart=1 bypass and ?onboarding=1 replay param
+  const { autostartBypass, forceOnboarding } = useMemo(() => {
+    if (typeof window === "undefined") {
+      return { autostartBypass: false, forceOnboarding: false };
+    }
+    const params = new URLSearchParams(window.location.search);
+    return {
+      autostartBypass: params.get("autostart") === "1",
+      forceOnboarding: params.get("onboarding") === "1",
+    };
   }, []);
 
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(
-    !initialBoot.ledger.hasCompletedSetup && !autostartBypass,
-  );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    const storage =
+      typeof window !== "undefined" ? window.localStorage : null;
+    return shouldShowInitialOnboarding({
+      hasCompletedSetup: initialBoot.ledger.hasCompletedSetup,
+      hasSeenCinematicOnboarding: readHasSeenCinematicOnboarding(storage),
+      forceOnboarding,
+      autostartBypass,
+    });
+  });
   const [hasSeenSignInPrompt, setHasSeenSignInPrompt] = useState<boolean>(() => {
     const storage =
       typeof window !== "undefined" ? window.localStorage : null;
@@ -204,7 +220,13 @@ export default function App() {
               ...cloudLedger,
               activeLogoUrl: prev.activeLogoUrl,
             }));
-            if (cloudLedger.hasCompletedSetup) {
+            if (
+              cloudLedger.hasCompletedSetup &&
+              !forceOnboarding &&
+              readHasSeenCinematicOnboarding(
+                typeof window !== "undefined" ? window.localStorage : null,
+              )
+            ) {
               setShowOnboarding(false);
             }
           },
@@ -246,17 +268,21 @@ export default function App() {
     if (evaluatedEntryNudgeRef.current) return;
     evaluatedEntryNudgeRef.current = true;
 
+    const storage =
+      typeof window !== "undefined" ? window.localStorage : null;
     const surface = resolveInitialEntrySurface({
       authReady,
       hasSignedInUser: Boolean(user),
       hasCompletedSetup: ledgerRef.current.hasCompletedSetup,
       hasSeenSignInPrompt,
+      hasSeenCinematicOnboarding: readHasSeenCinematicOnboarding(storage),
+      forceOnboarding,
       autostartBypass,
     });
     if (surface === "signin_nudge") {
       setShowOneTimeSignInNudge(true);
     }
-  }, [authReady, user, hasSeenSignInPrompt, autostartBypass]);
+  }, [authReady, user, hasSeenSignInPrompt, autostartBypass, forceOnboarding]);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -399,19 +425,31 @@ export default function App() {
   const handleCompleteOnboarding = (
     profileName: string,
     newStartingPoisha: number,
+    startingBalanceProvided = true,
   ) => {
     const nowMs = Date.now();
     const primaryAccId = ledger.accounts[0]?.id ?? "acc_primary_bdt";
+    const wasAlreadySetup = ledger.hasCompletedSetup;
+    const nextProfileName = profileName || (wasAlreadySetup ? ledger.profileName : "");
+    const existingBalance =
+      ledger.accounts[0]?.startingBalanceMinorUnits ??
+      ledger.accounts[0]?.startingBalancePoisha ??
+      0;
+    const nextStartingBalance =
+      wasAlreadySetup && !startingBalanceProvided
+        ? existingBalance
+        : newStartingPoisha;
+
     setLedger((prev) => ({
       ...prev,
       hasCompletedSetup: true,
-      profileName,
+      profileName: nextProfileName,
       accounts: prev.accounts.map((acc, idx) =>
         idx === 0
           ? {
               ...acc,
-              startingBalancePoisha: newStartingPoisha,
-              startingBalanceMinorUnits: newStartingPoisha,
+              startingBalancePoisha: nextStartingBalance,
+              startingBalanceMinorUnits: nextStartingBalance,
               updatedAtEpochMs: nowMs,
             }
           : acc,
@@ -419,18 +457,28 @@ export default function App() {
     }));
     setShowOnboarding(false);
     setShowOneTimeSignInNudge(false);
-    markSignInPromptSeen(typeof window !== "undefined" ? window.localStorage : null);
+    const storage = typeof window !== "undefined" ? window.localStorage : null;
+    markSignInPromptSeen(storage);
+    markCinematicOnboardingSeen(storage);
     setHasSeenSignInPrompt(true);
     if (user?.uid) {
-      runCloudTask(
-        cloudCompleteOnboarding(
-          user.uid,
-          profileName,
-          primaryAccId,
-          newStartingPoisha,
-          nowMs,
-        ),
-      );
+      if (wasAlreadySetup && !startingBalanceProvided) {
+        if (nextProfileName !== ledger.profileName) {
+          runCloudTask(
+            cloudUpdateWorkspace(user.uid, { profileName: nextProfileName }),
+          );
+        }
+      } else {
+        runCloudTask(
+          cloudCompleteOnboarding(
+            user.uid,
+            nextProfileName,
+            primaryAccId,
+            nextStartingBalance,
+            nowMs,
+          ),
+        );
+      }
     }
   };
 
@@ -438,9 +486,11 @@ export default function App() {
     setLedger((prev) => ({ ...prev, hasCompletedSetup: true }));
     setShowOnboarding(false);
     setShowOneTimeSignInNudge(false);
-    markSignInPromptSeen(typeof window !== "undefined" ? window.localStorage : null);
+    const storage = typeof window !== "undefined" ? window.localStorage : null;
+    markSignInPromptSeen(storage);
+    markCinematicOnboardingSeen(storage);
     setHasSeenSignInPrompt(true);
-    if (user?.uid) {
+    if (user?.uid && !ledger.hasCompletedSetup) {
       runCloudTask(
         cloudUpdateWorkspace(user.uid, { hasCompletedSetup: true }),
       );
@@ -1076,6 +1126,8 @@ export default function App() {
           onComplete={handleCompleteOnboarding}
           onSkip={handleSkipOnboarding}
           logoUrl={ledger.activeLogoUrl}
+          initialProfileName={ledger.profileName}
+          hasExistingSetup={ledger.hasCompletedSetup}
           authUser={user}
           signingIn={signingIn}
           authError={authError}
@@ -1249,6 +1301,9 @@ export default function App() {
             }}
             onSignOut={() => {
               void signOutAccount();
+            }}
+            onReplayOnboarding={() => {
+              setShowOnboarding(true);
             }}
           />
         )}

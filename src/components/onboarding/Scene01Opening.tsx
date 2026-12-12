@@ -49,7 +49,7 @@ export const Scene01Opening: React.FC<Scene01OpeningProps> = ({
   return (
     <div
       data-testid="onboarding-scene-opening"
-      className="relative w-full h-full min-h-[520px] flex flex-col items-center justify-end pb-16 tablet:pb-20 px-6 overflow-hidden select-none"
+      className="relative w-full flex-1 min-h-[calc(100dvh-152px)] flex flex-col items-center justify-end pb-14 tablet:pb-20 px-6 overflow-hidden select-none"
     >
       {/* Real-time 3D WebGL stage (lazy loaded with seamless dark fallback) */}
       <Suspense
